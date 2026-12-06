@@ -53,7 +53,10 @@ extern "C"
 
 namespace except {
 
-exception_control_block control_block{};
+// One control block per thread: each holds the exception that thread is
+// throwing or handling. Without threads, picolibc's startup sets up the one
+// TLS block and this behaves like a global.
+thread_local exception_control_block control_block{};
 
 su16_t* get_su16(void* p_ptr)
 {

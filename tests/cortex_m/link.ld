@@ -73,7 +73,22 @@ SECTIONS
     __bss_end__ = .;
   } > RAM
 
-  .tbss (NOLOAD) : { *(.tbss*) } > RAM
+  /* The main thread's TLS block. reset_handler() zeroes it and points the
+     thread pointer at it. Nothing here has a nonzero initializer, so there is
+     no .tdata to copy. */
+  .tbss (NOLOAD) :
+  {
+    __tls_block_start = .;
+    *(.tbss*)
+    . = ALIGN(4);
+    __tls_block_end = .;
+  } > RAM
+  /* picolibc's _set_tls() puts the thread pointer this far below the block:
+     the 8-byte thread control block that ARM's TLS layout reserves. */
+  __arm32_tls_tcb_offset = MAX(8, ALIGNOF(.tbss));
+  /* .tbss takes no address space, so the linker leaves "." at its start.
+     Step past the block, or the heap below would start inside it. */
+  . = __tls_block_end;
 
   end = .;
   _end = .;

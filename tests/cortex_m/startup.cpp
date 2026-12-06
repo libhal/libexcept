@@ -31,6 +31,10 @@ extern "C"
   extern std::uint32_t __stack_top[];
   extern void (*__init_array_start[])();
   extern void (*__init_array_end[])();
+  extern std::uint32_t __tls_block_start[];
+  extern std::uint32_t __tls_block_end[];
+  // picolibc: sets the thread pointer for the TLS block at p_block
+  void _set_tls(void* p_block);
 }
 // NOLINTEND(readability-identifier-naming)
 // NOLINTEND(bugprone-reserved-identifier)
@@ -86,6 +90,10 @@ extern "C" [[noreturn]] void reset_handler()
   for (auto* word = __bss_start__; word < __bss_end__; word++) {
     *word = 0;
   }
+  for (auto* word = __tls_block_start; word < __tls_block_end; word++) {
+    *word = 0;
+  }
+  _set_tls(__tls_block_start);
   for (auto* function = __init_array_start; function < __init_array_end;
        function++) {
     (*function)();
