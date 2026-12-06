@@ -16,13 +16,9 @@ cmake_minimum_required(VERSION 3.21)
 
 project(libexcept LANGUAGES CXX)
 
-# No dependency on libhal-cmake-util: this file is meant to also work as a
-# plain FetchContent/add_subdirectory dependency for people outside the
-# Conan+libhal toolchain, so it only assumes vanilla CMake plus libhal-util
-# (a real source dependency of the runtime, not build tooling).
-if(NOT TARGET libhal::util)
-  find_package(libhal-util REQUIRED)
-endif()
+# No dependency on libhal-cmake-util or libhal-util: this file is meant to
+# also work as a plain FetchContent/add_subdirectory dependency for people
+# outside the Conan+libhal toolchain, so it only assumes vanilla CMake.
 
 set(SOURCE_LIST
     runtime/armv7/exception.cpp
@@ -45,7 +41,6 @@ add_library(libexcept OBJECT ${SOURCE_LIST})
 add_library(libexcept::libexcept ALIAS libexcept)
 
 target_include_directories(libexcept PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(libexcept PUBLIC libhal::util)
 target_compile_features(libexcept PUBLIC cxx_std_23)
 
 target_compile_options(libexcept PRIVATE

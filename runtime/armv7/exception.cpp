@@ -1740,9 +1740,9 @@ consteval instructions_t spare_instruction()
 constexpr instructions_t personality_to_unwind_instructions(
   std::uint32_t const* p_handler_data)
 {
-  constexpr auto personality_index = hal::bit_mask::from<24, 27>();
-  constexpr auto index_and_count = hal::bit_mask::from<24, 30>();
-  constexpr auto generic_count = hal::bit_mask::from<24, 31>();
+  constexpr auto personality_index = bit_mask::from<24, 27>();
+  constexpr auto index_and_count = bit_mask::from<24, 30>();
+  constexpr auto generic_count = bit_mask::from<24, 31>();
 
   // Every instruction starts out as finish. One object, filled in place and
   // returned once: with several return statements GCC builds the result in a
@@ -1750,42 +1750,41 @@ constexpr instructions_t personality_to_unwind_instructions(
   instructions_t unwind;
   std::uint32_t const header = p_handler_data[0];
 
-  if (hal::bit_extract<index_and_count>(header) == 0) {
+  if (bit_extract<index_and_count>(header) == 0) {
     // Nearly every function: compact personality routine 0, or the generic
     // model with no extra words. Both keep three instructions in the header.
-    unwind.data[0] = hal::bit_extract<su16::instruction0>(header);
-    unwind.data[1] = hal::bit_extract<su16::instruction1>(header);
-    unwind.data[2] = hal::bit_extract<su16::instruction2>(header);
+    unwind.data[0] = bit_extract<su16::instruction0>(header);
+    unwind.data[1] = bit_extract<su16::instruction1>(header);
+    unwind.data[2] = bit_extract<su16::instruction2>(header);
   } else if (is_compact_model(header)) {
     // Compact personality routines 1 and 2: two instructions in the header,
     // then the extra words.
     std::uint32_t const first_word = p_handler_data[1];
-    auto const length = hal::bit_extract<lu16_32::length>(header);
-    if (hal::bit_extract<personality_index>(header) > 2) {
+    auto const length = bit_extract<lu16_32::length>(header);
+    if (bit_extract<personality_index>(header) > 2) {
       unwind = spare_instruction();
     } else if (length == 0) {
-      unwind.data[0] = hal::bit_extract<lu16_32::instruction0>(header);
-      unwind.data[1] = hal::bit_extract<lu16_32::instruction1>(header);
+      unwind.data[0] = bit_extract<lu16_32::instruction0>(header);
+      unwind.data[1] = bit_extract<lu16_32::instruction1>(header);
     } else if (length == 1) {
-      unwind.data[0] = hal::bit_extract<lu16_32::instruction0>(header);
-      unwind.data[1] = hal::bit_extract<lu16_32::instruction1>(header);
-      unwind.data[2] = hal::bit_extract<lu16_32::instruction2>(first_word);
-      unwind.data[3] = hal::bit_extract<lu16_32::instruction3>(first_word);
-      unwind.data[4] = hal::bit_extract<lu16_32::instruction4>(first_word);
-      unwind.data[5] = hal::bit_extract<lu16_32::instruction5>(first_word);
+      unwind.data[0] = bit_extract<lu16_32::instruction0>(header);
+      unwind.data[1] = bit_extract<lu16_32::instruction1>(header);
+      unwind.data[2] = bit_extract<lu16_32::instruction2>(first_word);
+      unwind.data[3] = bit_extract<lu16_32::instruction3>(first_word);
+      unwind.data[4] = bit_extract<lu16_32::instruction4>(first_word);
+      unwind.data[5] = bit_extract<lu16_32::instruction5>(first_word);
     } else {
       // Two or more extra words hold at least ten bytes. The 8th must be
       // finish, or the function has more than 7 instructions.
       std::uint32_t const last_word = p_handler_data[2];
-      if (hal::bit_extract<lu16_32::instruction7>(last_word) ==
-          arm_ehabi::finish) {
-        unwind.data[0] = hal::bit_extract<lu16_32::instruction0>(header);
-        unwind.data[1] = hal::bit_extract<lu16_32::instruction1>(header);
-        unwind.data[2] = hal::bit_extract<lu16_32::instruction2>(first_word);
-        unwind.data[3] = hal::bit_extract<lu16_32::instruction3>(first_word);
-        unwind.data[4] = hal::bit_extract<lu16_32::instruction4>(first_word);
-        unwind.data[5] = hal::bit_extract<lu16_32::instruction5>(first_word);
-        unwind.data[6] = hal::bit_extract<lu16_32::instruction6>(last_word);
+      if (bit_extract<lu16_32::instruction7>(last_word) == arm_ehabi::finish) {
+        unwind.data[0] = bit_extract<lu16_32::instruction0>(header);
+        unwind.data[1] = bit_extract<lu16_32::instruction1>(header);
+        unwind.data[2] = bit_extract<lu16_32::instruction2>(first_word);
+        unwind.data[3] = bit_extract<lu16_32::instruction3>(first_word);
+        unwind.data[4] = bit_extract<lu16_32::instruction4>(first_word);
+        unwind.data[5] = bit_extract<lu16_32::instruction5>(first_word);
+        unwind.data[6] = bit_extract<lu16_32::instruction6>(last_word);
       } else {
         unwind = spare_instruction();
       }
@@ -1795,17 +1794,17 @@ constexpr instructions_t personality_to_unwind_instructions(
     // four in the first extra word. A second extra word may only hold
     // padding; otherwise the function has more than 7 instructions.
     std::uint32_t const first_word = p_handler_data[1];
-    bool const fits = (hal::bit_extract<generic_count>(header) == 1) or
-                      (hal::bit_extract<lu16_32::instruction2>(
-                         p_handler_data[2]) == arm_ehabi::finish);
+    bool const fits = (bit_extract<generic_count>(header) == 1) or
+                      (bit_extract<lu16_32::instruction2>(p_handler_data[2]) ==
+                       arm_ehabi::finish);
     if (fits) {
-      unwind.data[0] = hal::bit_extract<su16::instruction0>(header);
-      unwind.data[1] = hal::bit_extract<su16::instruction1>(header);
-      unwind.data[2] = hal::bit_extract<su16::instruction2>(header);
-      unwind.data[3] = hal::bit_extract<lu16_32::instruction2>(first_word);
-      unwind.data[4] = hal::bit_extract<lu16_32::instruction3>(first_word);
-      unwind.data[5] = hal::bit_extract<lu16_32::instruction4>(first_word);
-      unwind.data[6] = hal::bit_extract<lu16_32::instruction5>(first_word);
+      unwind.data[0] = bit_extract<su16::instruction0>(header);
+      unwind.data[1] = bit_extract<su16::instruction1>(header);
+      unwind.data[2] = bit_extract<su16::instruction2>(header);
+      unwind.data[3] = bit_extract<lu16_32::instruction2>(first_word);
+      unwind.data[4] = bit_extract<lu16_32::instruction3>(first_word);
+      unwind.data[5] = bit_extract<lu16_32::instruction4>(first_word);
+      unwind.data[6] = bit_extract<lu16_32::instruction5>(first_word);
     } else {
       unwind = spare_instruction();
     }
@@ -1882,7 +1881,7 @@ static_assert(index_entry_t::descriptor_start(compact_one_extra_word.data()) ==
 constexpr instructions_t create_instructions_from_entry(
   exception_control_block const& p_exception_object)
 {
-  constexpr auto generic = hal::bit_mask::from<31>();
+  constexpr auto generic = bit_mask::from<31>();
 
   std::uint32_t const* handler_data = nullptr;
   auto const& entry = *p_exception_object.cache.entry_ptr;
@@ -1890,7 +1889,7 @@ constexpr instructions_t create_instructions_from_entry(
     handler_data = &entry.personality_offset;
   } else {
     auto const* personality = p_exception_object.cache.personality;
-    if (hal::bit_extract<generic>(personality[0])) {
+    if (bit_extract<generic>(personality[0])) {
       handler_data = &personality[0];
     } else {
       handler_data = &personality[1];
@@ -2206,7 +2205,8 @@ extern "C"
   // NOLINTNEXTLINE(readability-identifier-naming)
   void* __wrap___cxa_allocate_exception(size_t p_thrown_size)
   {
-    if (except::control_block.cache.state() != except::runtime_state::handled_state) {
+    if (except::control_block.cache.state() !=
+        except::runtime_state::handled_state) {
       std::terminate();
     }
 
@@ -2215,17 +2215,18 @@ extern "C"
     // and we re-enter this function, we can detect that and terminate.
     except::control_block.cache.state(except::runtime_state::get_next_frame);
 
-    constexpr auto exception_wrapper_size = sizeof(except::exception_allocation<>);
+    constexpr auto exception_wrapper_size =
+      sizeof(except::exception_allocation<>);
     auto const allocation_amount = exception_wrapper_size + p_thrown_size;
     // using alloc_tag = except::allocation_tag;
 
     // Currently: always max_align_t since we don't know better
     [[maybe_unused]] constexpr auto align = alignof(std::max_align_t);
 
-    auto* exception_address = ::operator new(allocation_amount,
-                                             std::align_val_t{ align },
-                                             except::allocation_tag{});
-    auto* object = static_cast<except::exception_allocation<>*>(exception_address);
+    auto* exception_address = ::operator new(
+      allocation_amount, std::align_val_t{ align }, except::allocation_tag{});
+    auto* object =
+      static_cast<except::exception_allocation<>*>(exception_address);
 
     object->size = allocation_amount;
 
@@ -2321,7 +2322,8 @@ extern "C"
                                // have in the C++ throw RTTI list, might as well
                                // reuse it here.
     }
-    except::unwind_frame(except::cxa_rethrow_unwind_instructions, control_block.cpu);
+    except::unwind_frame(except::cxa_rethrow_unwind_instructions,
+                         control_block.cpu);
     // Raise exception returns when an error or call to terminate has been found
     except::raise_exception(control_block);
 
@@ -2341,7 +2343,8 @@ extern "C"
     control_block.thrown_object = p_thrown_exception;
     control_block.destructor = p_destructor;
     except::capture_cpu_core(control_block.cpu);
-    except::flatten_rtti(p_thrown_exception, control_block.type_info, p_type_info);
+    except::flatten_rtti(
+      p_thrown_exception, control_block.type_info, p_type_info);
 
     // This must ALWAYS evaluate to false. But since the variable is volatile,
     // the compiler will not optimize it away and thus, __wrap___cxa_throw will
@@ -2354,7 +2357,8 @@ extern "C"
                                // reuse it here.
     }
     // Use the expanded unwind instructions to quickly unwind cxa_throw.
-    except::unwind_frame(except::cxa_throw_unwind_instructions, control_block.cpu);
+    except::unwind_frame(except::cxa_throw_unwind_instructions,
+                         control_block.cpu);
 
     // Raise exception returns when an error or call to terminate has been found
     except::raise_exception(control_block);
