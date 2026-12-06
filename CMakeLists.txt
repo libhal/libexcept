@@ -16,26 +16,18 @@ cmake_minimum_required(VERSION 3.21)
 
 project(libexcept LANGUAGES CXX)
 
-# No dependency on libhal-cmake-util or libhal-util: this file is meant to
-# also work as a plain FetchContent/add_subdirectory dependency for people
-# outside the Conan+libhal toolchain, so it only assumes vanilla CMake.
+# This file needs only CMake, so the library also works through
+# FetchContent or add_subdirectory without Conan.
 
 set(SOURCE_LIST
     runtime/armv7/exception.cpp
     runtime/armv7/libunwind_wrappers.cpp
 )
 
-# Built as an OBJECT library rather than STATIC. A static archive only pulls
-# in the member .o files the linker can see are referenced, and nothing
-# visibly references the __wrap_* symbols in exception.cpp until the linker
-# performs --wrap substitution - so without forcing the issue, the archive
-# member never gets linked in at all. That used to be solved by having
-# consumers pass -Wl,--whole-archive around libexcept.a. An OBJECT library's
-# .o files are instead placed on the link line unconditionally by CMake
-# whenever something links against it, so the same problem doesn't occur and
-# --whole-archive is no longer needed. The Conan package reuses this same
-# property directly: it ships the loose .o files and lists them as plain
-# link flags instead of installing a CMake package config for them (see
+# An OBJECT library, so every object file goes on the consumer's link line.
+# Nothing references the __wrap_* symbols in exception.cpp until the linker
+# applies --wrap, so a linker reading a static archive would skip them. The
+# Conan package passes the same object files as link flags (see
 # conanfile.py).
 add_library(libexcept OBJECT ${SOURCE_LIST})
 add_library(libexcept::libexcept ALIAS libexcept)

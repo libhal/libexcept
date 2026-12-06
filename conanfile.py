@@ -153,18 +153,12 @@ class except_conan(ConanFile):
         ])
         self.cpp_info.exelinkflags.extend(self._link_flags)
 
-        # CMakeLists.txt builds libexcept as an OBJECT library and installs
-        # the loose .o files (no .a, no CMake package config of our own -
-        # Conan synthesizes the libexcept::libexcept target for consumers
-        # from this cpp_info directly). Passing the .o files themselves on
-        # the link line makes the linker include them unconditionally, same
-        # as -Wl,--whole-archive used to force for a .a - so that flag isn't
-        # needed here either.
-        # CMake's OBJECTS DESTINATION install nests these under
-        # lib/objects-<CONFIG>/<target>/<source-relative-path>.o(bj), to
-        # keep object files with the same basename from different source
-        # subdirectories from colliding, so this has to search recursively
-        # rather than just listing lib/ itself.
+        # CMakeLists.txt installs libexcept as loose object files, and Conan
+        # creates the libexcept::libexcept target from this cpp_info. Object
+        # files on the link line are always linked, which the __wrap_*
+        # symbols need. CMake installs them under
+        # lib/objects-<CONFIG>/<target>/<source path>.o, so search lib/
+        # recursively.
         object_dir = Path(self.package_folder) / "lib"
         self.cpp_info.exelinkflags.extend(
             sorted(str(p) for p in object_dir.rglob("*")
