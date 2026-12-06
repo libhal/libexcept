@@ -61,6 +61,40 @@ void check(char const* p_name, int p_guards, int (*p_run)())
   }
   fail(p_name, "nothing was thrown");
 }
+// Counts its own destructions, so a test can check that the runtime destroys
+// the thrown object once, when the last handler ends.
+int destroyed_errors = 0;
+
+struct counted_error
+{
+  counted_error() = default;
+  counted_error(counted_error const&) = default;
+  counted_error& operator=(counted_error const&) = default;
+  ~counted_error()
+  {
+    destroyed_errors++;
+  }
+};
+
+[[gnu::noinline]] void throw_counted_error()
+{
+  throw counted_error{};
+}
+
+void check_destroyed_once(char const* p_name, void (*p_run)())
+{
+  destroyed_errors = 0;
+  try {
+    p_run();
+  } catch (counted_error const&) {
+    if (destroyed_errors != 0) {
+      fail(p_name, "destroyed before the handler ended");
+    }
+  }
+  if (destroyed_errors != 1) {
+    fail(p_name, "not destroyed exactly once");
+  }
+}
 }  // namespace
 
 int main()
@@ -75,6 +109,15 @@ int main()
   });
   check("over_aligned_frame", 1, [] { return over_aligned_frame(code); });
   check("nested_frame", 2, [] { return nested_frame(code, runtime_count); });
+
+  check_destroyed_once("destructor", [] { throw_counted_error(); });
+  check_destroyed_once("destructor_after_rethrow", [] {
+    try {
+      throw_counted_error();
+    } catch (counted_error const&) {
+      throw;
+    }
+  });
 
   if (failures == 0) {
     test_print("throw: all tests passed\n");

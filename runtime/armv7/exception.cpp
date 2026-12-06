@@ -2257,7 +2257,14 @@ extern "C"
     if (control_block.cache.rethrown()) {
       control_block.cache.rethrown(false);
     } else {
-      __wrap___cxa_free_exception(control_block.thrown_object);
+      // Read both first. The destructor may throw and catch on its own, which
+      // overwrites the control block.
+      auto* const thrown_object = control_block.thrown_object;
+      auto* const destructor = control_block.destructor;
+      if (destructor != nullptr) {
+        destructor(thrown_object);
+      }
+      __wrap___cxa_free_exception(thrown_object);
     }
   }
 
