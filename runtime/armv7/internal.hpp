@@ -16,14 +16,42 @@
 
 #include <array>
 #include <bit>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <typeinfo>
 
-#include <libhal-util/bit.hpp>
-
 namespace except {
+/// A field of `width` bits starting at bit `position`
+struct bit_mask
+{
+  std::uint32_t position;
+  std::uint32_t width;
+
+  /// @return the field spanning bits position1 to position2, in either order
+  template<std::uint32_t position1, std::uint32_t position2 = position1>
+  static consteval bit_mask from()
+  {
+    if constexpr (position1 < position2) {
+      return { .position = position1, .width = 1 + (position2 - position1) };
+    } else {
+      return { .position = position2, .width = 1 + (position1 - position2) };
+    }
+  }
+};
+
+/// @return the bits of `field` in `p_value`, shifted down to bit 0
+template<bit_mask field>
+constexpr auto bit_extract(std::unsigned_integral auto p_value)
+{
+  using T = decltype(p_value);
+  constexpr auto ones = (field.width >= (sizeof(T) * 8))
+                          ? static_cast<T>(~T{ 0 })
+                          : static_cast<T>((T{ 1 } << field.width) - 1U);
+  return static_cast<T>((p_value >> field.position) & ones);
+}
+
 using exception_ptr = void*;
 using destructor_t = void(void*);
 
@@ -105,9 +133,9 @@ inline std::uintptr_t type_table_entry_address(void const* p_entry)
 /// Byte positions of the unwind instructions in an entry whose header holds
 /// three of them: compact personality routine 0, and the generic model.
 namespace su16 {
-constexpr auto instruction0 = hal::bit_mask::from<16, 23>();
-constexpr auto instruction1 = hal::bit_mask::from<8, 15>();
-constexpr auto instruction2 = hal::bit_mask::from<0, 7>();
+constexpr auto instruction0 = bit_mask::from<16, 23>();
+constexpr auto instruction1 = bit_mask::from<8, 15>();
+constexpr auto instruction2 = bit_mask::from<0, 7>();
 }  // namespace su16
 
 /// Byte positions in an entry whose header holds an extra word count and two
@@ -115,15 +143,15 @@ constexpr auto instruction2 = hal::bit_mask::from<0, 7>();
 /// instruction5 are the first extra word's bytes, instruction6 and
 /// instruction7 the second's.
 namespace lu16_32 {
-constexpr auto length = hal::bit_mask::from<16, 23>();
-constexpr auto instruction0 = hal::bit_mask::from<8, 15>();
-constexpr auto instruction1 = hal::bit_mask::from<0, 7>();
-constexpr auto instruction2 = hal::bit_mask::from<24, 31>();
-constexpr auto instruction3 = hal::bit_mask::from<16, 23>();
-constexpr auto instruction4 = hal::bit_mask::from<8, 15>();
-constexpr auto instruction5 = hal::bit_mask::from<0, 7>();
-constexpr auto instruction6 = hal::bit_mask::from<24, 31>();
-constexpr auto instruction7 = hal::bit_mask::from<16, 23>();
+constexpr auto length = bit_mask::from<16, 23>();
+constexpr auto instruction0 = bit_mask::from<8, 15>();
+constexpr auto instruction1 = bit_mask::from<0, 7>();
+constexpr auto instruction2 = bit_mask::from<24, 31>();
+constexpr auto instruction3 = bit_mask::from<16, 23>();
+constexpr auto instruction4 = bit_mask::from<8, 15>();
+constexpr auto instruction5 = bit_mask::from<0, 7>();
+constexpr auto instruction6 = bit_mask::from<24, 31>();
+constexpr auto instruction7 = bit_mask::from<16, 23>();
 }  // namespace lu16_32
 
 /**
@@ -141,8 +169,8 @@ constexpr auto instruction7 = hal::bit_mask::from<16, 23>();
 [[gnu::always_inline]] [[nodiscard]] constexpr bool is_compact_model(
   std::uint32_t p_header)
 {
-  constexpr auto compact_model = hal::bit_mask::from<31>();
-  return hal::bit_extract<compact_model>(p_header) == 1;
+  constexpr auto compact_model = bit_mask::from<31>();
+  return bit_extract<compact_model>(p_header) == 1;
 }
 
 /**
@@ -160,17 +188,17 @@ constexpr auto instruction7 = hal::bit_mask::from<16, 23>();
 [[gnu::always_inline]] [[nodiscard]] constexpr std::uint32_t unwind_word_count(
   std::uint32_t p_header)
 {
-  constexpr auto personality_index = hal::bit_mask::from<24, 27>();
-  constexpr auto compact_count = hal::bit_mask::from<16, 23>();
-  constexpr auto generic_count = hal::bit_mask::from<24, 31>();
+  constexpr auto personality_index = bit_mask::from<24, 27>();
+  constexpr auto compact_count = bit_mask::from<16, 23>();
+  constexpr auto generic_count = bit_mask::from<24, 31>();
 
   if (not is_compact_model(p_header)) {
-    return hal::bit_extract<generic_count>(p_header);
+    return bit_extract<generic_count>(p_header);
   }
-  if (hal::bit_extract<personality_index>(p_header) == 0) {
+  if (bit_extract<personality_index>(p_header) == 0) {
     return 0;
   }
-  return hal::bit_extract<compact_count>(p_header);
+  return bit_extract<compact_count>(p_header);
 }
 
 struct function_t
@@ -216,8 +244,8 @@ struct index_entry_t
   {
     // 31st bit is `1` when the personality/unwind information is inlined, other
     // otherwise, personality_offset is an offset.
-    constexpr auto mask = hal::bit_mask::from<31>();
-    return hal::bit_extract<mask>(personality_offset);
+    constexpr auto mask = bit_mask::from<31>();
+    return bit_extract<mask>(personality_offset);
   }
 
   [[gnu::always_inline]] [[nodiscard]] constexpr bool is_noexcept() const
@@ -245,9 +273,9 @@ struct index_entry_t
   [[gnu::always_inline]] [[nodiscard]] static constexpr std::uint32_t const*
   lsda_data(std::uint32_t const* p_personality)
   {
-    constexpr auto generic_count = hal::bit_mask::from<24, 31>();
+    constexpr auto generic_count = bit_mask::from<24, 31>();
     auto const* header = p_personality + 1;
-    return (header + 1) + hal::bit_extract<generic_count>(*header);
+    return (header + 1) + bit_extract<generic_count>(*header);
   }
 
   /**
@@ -375,15 +403,15 @@ struct exception_cache
   runtime_state inner_state;
   bool previously_rethrown = false;
 
-  static constexpr auto state_mask = hal::bit_mask{
+  static constexpr auto state_mask = bit_mask{
     .position = 24,
     .width = 4,
   };
-  static constexpr auto rethrown_mask = hal::bit_mask{
+  static constexpr auto rethrown_mask = bit_mask{
     .position = 28,
     .width = 1,
   };
-  static constexpr auto relative_address_mask = hal::bit_mask{
+  static constexpr auto relative_address_mask = bit_mask{
     .position = 0,
     .width = 24,
   };

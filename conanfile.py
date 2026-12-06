@@ -114,9 +114,6 @@ class except_conan(ConanFile):
         self.tool_requires("cmake/[>=3.38.0 <5.0.0]")
         self.test_requires("boost-ext-ut/2.1.0")
 
-    def requirements(self):
-        self.requires("libhal-util/[^5.0.0]")
-
     def build(self):
         cmake = CMake(self)
         cmake.configure()
