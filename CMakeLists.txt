@@ -147,6 +147,10 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR AND CMAKE_CROSSCOMPILING
   target_link_libraries(test_large_lsda PRIVATE cortex_m_test_support)
   add_test(NAME test_large_lsda COMMAND test_large_lsda)
 
+  add_executable(test_cleanup tests/cleanup.test.cpp)
+  target_link_libraries(test_cleanup PRIVATE cortex_m_test_support)
+  add_test(NAME test_cleanup COMMAND test_cleanup)
+
   # A GCC build can link objects that Clang compiled, and Clang emits unwind
   # instructions that GCC doesn't. test_throw_clang_frames builds
   # tests/throw_frames.cpp with Clang and links it into the GCC build of the

@@ -780,10 +780,11 @@ inline void enter_function(exception_control_block& p_exception_object)
   auto& cpu = p_exception_object.cpu;
   auto* entry_ptr = p_exception_object.cache.entry_ptr;
 
-  // This occurs when a frame has destructors that need cleaning up but no
-  // try/catch blocks resulting in there being no action table or type table. In
-  // such a case, then the scope found should be entered immediately!
-  if (info.type_table_end < info.call_site_end) {
+  // Action 0 means the landing pad only runs destructors: no handler in it
+  // can catch, so it is entered without reading the action table. A function
+  // with no try/catch blocks has no action or type table, so all of its
+  // landing pads are like this.
+  if (site_info.action == 0) {
     // LSB must be set to 1 to jump to an address
     auto const final_destination =
       (entry_ptr->function() + site_info.landing_pad) | 0b1;
