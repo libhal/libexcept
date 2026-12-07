@@ -62,7 +62,7 @@ when nothing fails.
 | Success, `std::expected<int, error_code>` | 48 | 554 | 2,794 |
 
 - **Error path:** at 10 and 50 frames, a libexcept throw costs 17–21× as much
-  as returning `std::expected`, 16–20× with nearpoint, and 318–364× with
+  as returning `std::expected`, 16–19× with nearpoint, and 318–364× with
   libc++abi + libunwind. At 1 frame the throw's fixed cost dominates: 77×
   with libexcept.
 - **Success path:** exceptions cost nothing at run time, while each
