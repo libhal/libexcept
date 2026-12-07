@@ -7,6 +7,13 @@ Modern C++ exception handling runtime built for performance and determinism. Fea
 
 ## Performance
 
+**Exceptions can beat `std::expected` on total time.** A call that succeeds
+costs nothing extra with exceptions, while every `std::expected` frame checks
+its result. With a destructor in every frame, 10 frames deep at 72 MHz,
+libexcept takes less total time than `std::expected` unless more than about
+1 call in 85 fails, or 1 in 75 with nearpoint. See
+[Compared with return values](#compared-with-return-values).
+
 Measured on an STM32F103 (Cortex-M3) with LLVM 23, `MinSizeRel` and LTO, in
 the libhal-arm-mcu blank demo. The benchmark throws `hal::io_error` and
 catches it four frames up, running two destructors on the way. Both runtimes
