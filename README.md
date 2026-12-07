@@ -52,24 +52,33 @@ in cycles at 72 MHz. The return value frames check the result and pass the
 error up, built with `-fno-exceptions`. The success path runs the same frames
 when nothing fails.
 
-| Frames | 1 | 10 | 50 |
+| Case | 1 frame | 10 frames | 50 frames |
 | --- | ---: | ---: | ---: |
-| Error, libc++abi + libunwind | 44,738 | 192,555 | 849,920 |
-| Error, libexcept | 3,542 | 11,307 | 46,011 |
-| Error, libexcept + nearpoint | 3,163 | 10,290 | 42,555 |
-| Error, `std::expected<int, error_code>` | 46 | 529 | 2,669 |
-| Success, exceptions | 46 | 415 | 2,060 |
-| Success, `std::expected<int, error_code>` | 48 | 554 | 2,794 |
+| libc++abi + libunwind, error | 45,048 | 194,405 | 858,210 |
+| libc++abi + libunwind, success | 44 | 413 | 2,058 |
+| libexcept, error | 3,688 | 12,373 | 50,982 |
+| libexcept, success | 44 | 413 | 2,058 |
+| libexcept + nearpoint, error | 3,147 | 10,470 | 42,835 |
+| libexcept + nearpoint, success | 48 | 419 | 2,064 |
+| `std::expected<int, error_code>`, error | 46 | 529 | 2,669 |
+| `std::expected<int, error_code>`, success | 48 | 554 | 2,794 |
 
-- **Error path:** at 10 and 50 frames, a libexcept throw costs 17–21× as much
-  as returning `std::expected`, 16–19× with nearpoint, and 318–364× with
-  libc++abi + libunwind. At 1 frame the throw's fixed cost dominates: 77×
+- **Error path:** at 10 and 50 frames, a libexcept throw costs 19–23× as much
+  as returning `std::expected`, 16–20× with nearpoint, and 322–367× with
+  libc++abi + libunwind. At 1 frame the throw's fixed cost dominates: 80×
   with libexcept.
 - **Success path:** exceptions cost nothing at run time, while each
   `std::expected` frame checks its result: 41 cycles per frame against 56.
-- **Break-even:** at 10 frames, exceptions take less time overall when fewer
-  than about 1 call in 79 fails, or 1 in 71 with nearpoint.
+- **Break-even:** this mixes both paths. At 10 frames, with libexcept, each
+  call that succeeds takes 141 fewer cycles than with `std::expected` (413
+  against 554), and each call that fails takes 11,844 more. So exceptions take
+  less time in total when fewer than about 1 call in 85 fails. With nearpoint
+  it's 135 fewer and 9,941 more: 1 call in 75.
+- **Index size:** the benchmark's exception index has 443–525 entries, closer
+  to a real application's. libexcept's lookup searches it, so a bigger index costs
+  more per frame. Nearpoint's lookup doesn't search, so its time doesn't
+  depend on the index size.
 - **Flash per frame:** 98 B for a frame with a destructor that exceptions
   unwind, 72 B for the same frame returning `std::expected`. Without
   destructors it's 39 B against 58 B, because ld.lld merges the frames'
-  identical index entries.
+  identical index entries, or 46 B when no two frames unwind the same way.
