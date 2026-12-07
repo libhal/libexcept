@@ -69,8 +69,11 @@ when nothing fails.
   with libexcept.
 - **Success path:** exceptions cost nothing at run time, while each
   `std::expected` frame checks its result: 41 cycles per frame against 56.
-- **Break-even:** at 10 frames, exceptions take less time overall when fewer
-  than about 1 call in 85 fails, or 1 in 75 with nearpoint.
+- **Break-even:** this mixes both paths. At 10 frames, with libexcept, each
+  call that succeeds takes 141 fewer cycles than with `std::expected` (413
+  against 554), and each call that fails takes 11,844 more. So exceptions take
+  less time in total when fewer than about 1 call in 85 fails. With nearpoint
+  it's 135 fewer and 9,941 more: 1 call in 75.
 - **Index size:** the benchmark's exception index has 443–525 entries, closer
   to a real application's. libexcept's lookup searches it, so a bigger index costs
   more per frame. Nearpoint's lookup doesn't search, so its time doesn't
