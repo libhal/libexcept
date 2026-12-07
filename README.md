@@ -38,3 +38,29 @@ Size of the runtime in the same image:
   control block.
 - **Whole image:** 17,173 B with libc++abi + libunwind and 10,648 B with
   libexcept.
+
+### Compared with return values
+
+An error travelling up 1, 10 and 50 frames, with a destructor in every frame,
+in cycles at 72 MHz. The return value frames check the result and pass the
+error up, built with `-fno-exceptions`. The success path runs the same frames
+when nothing fails.
+
+| Frames | 1 | 10 | 50 |
+| --- | ---: | ---: | ---: |
+| Error, libc++abi + libunwind | 44,738 | 192,555 | 849,920 |
+| Error, libexcept | 3,542 | 11,307 | 46,011 |
+| Error, `std::expected<int, error_code>` | 46 | 529 | 2,669 |
+| Success, exceptions | 46 | 415 | 2,060 |
+| Success, `std::expected<int, error_code>` | 48 | 554 | 2,794 |
+
+- **Error path:** a libexcept throw costs 11–21× as much as returning
+  `std::expected`. libc++abi + libunwind costs 105–364× as much.
+- **Success path:** exceptions cost nothing at run time, while each
+  `std::expected` frame checks its result: 41 cycles per frame against 56.
+- **Break-even:** at 10 frames, exceptions take less time overall when fewer
+  than about 1 call in 79 fails.
+- **Flash per frame:** 98 B for a frame with a destructor that exceptions
+  unwind, 72 B for the same frame returning `std::expected`. Without
+  destructors it's 39 B against 58 B, because ld.lld merges the frames'
+  identical index entries.
