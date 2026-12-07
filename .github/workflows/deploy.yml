@@ -2,13 +2,27 @@ name: 🚀 Deploy
 
 on:
   workflow_dispatch:
-  # release:
-  #   types: [published]
+  release:
+    types: [published]
 
 jobs:
-  deploy:
+  # One package per architecture that libhal v5 supports, built with the same
+  # profiles that the libhal-arm-mcu v2 packages use.
+  cortex_m3:
     if: startsWith(github.ref, 'refs/tags/')
-    uses: libhal/ci/.github/workflows/package_and_upload_all.yml@5.x.y
+    uses: libhal/ci/.github/workflows/package_and_upload.yml@5.x.y
     with:
+      name: 🐉 LLVM cortex-m3
+      runner_os: ubuntu-24.04
+      os: baremetal
+      arch: cortex-m3
+      compiler_profile: hal/tc/llvm-23
+      extra_conan_arguments: -pr:h hal/mcu/stm32f103c8
+      conan_version: 2.33.0  # first release that knows clang 23
+      dir: .
+      build_types: MinSizeRel
       version: ${{ github.ref_name }}
-    secrets: inherit
+      remote_url: https://libhal.jfrog.io/artifactory/api/conan/trunk-conan
+    secrets:
+      conan_remote_password: ${{ secrets.JFROG_LIBHAL_TRUNK_ID_TOKEN }}
+      conan_remote_user: ${{ secrets.JFROG_LIBHAL_TRUNK_ID_TOKEN_USER }}
