@@ -727,43 +727,16 @@ inline void enter_function(exception_control_block& p_exception_object)
 
   call_site_info site_info{};
 
+  // GCC and Clang write call-site tables in uleb128 on Arm. GCC uses udata4
+  // only with an assembler that can't write ULEB128 values. Other encodings
+  // terminate.
   switch (info.call_site_encoding) {
     case lsda_encoding::uleb128: {
       site_info = parse_uleb128_call_site(lsda, rel_pc, info.call_site_end);
       break;
     }
-    case lsda_encoding::udata2: {
-      site_info = parse_call_site<lsda_encoding::udata2>(
-        &lsda, rel_pc, info.call_site_end);
-      break;
-    }
     case lsda_encoding::udata4: {
       site_info = parse_call_site<lsda_encoding::udata4>(
-        &lsda, rel_pc, info.call_site_end);
-      break;
-    }
-    case lsda_encoding::udata8: {
-      site_info = parse_call_site<lsda_encoding::udata8>(
-        &lsda, rel_pc, info.call_site_end);
-      break;
-    }
-    case lsda_encoding::sdata2: {
-      site_info = parse_call_site<lsda_encoding::sdata2>(
-        &lsda, rel_pc, info.call_site_end);
-      break;
-    }
-    case lsda_encoding::sdata4: {
-      site_info = parse_call_site<lsda_encoding::sdata4>(
-        &lsda, rel_pc, info.call_site_end);
-      break;
-    }
-    case lsda_encoding::sdata8: {
-      site_info = parse_call_site<lsda_encoding::sdata8>(
-        &lsda, rel_pc, info.call_site_end);
-      break;
-    }
-    case lsda_encoding::sleb128: {
-      site_info = parse_call_site<lsda_encoding::sleb128>(
         &lsda, rel_pc, info.call_site_end);
       break;
     }
