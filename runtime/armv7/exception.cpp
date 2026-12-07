@@ -2012,14 +2012,29 @@ auto const unwind_resume_unwind_instructions = cache(&__wrap__Unwind_Resume);
 
 // NOLINTBEGIN(bugprone-reserved-identifier)
 // NOLINTBEGIN(readability-identifier-naming)
+// The vtables of the three type_info classes that describe a class. The
+// runtime tells a type_info's kind by the address of its vtable and never
+// calls through it, so these hold no functions. A program that uses the C++
+// ABI library's versions instead, for dynamic_cast or typeid, links its strong
+// definitions, which replace these weak ones. Otherwise these keep the linker
+// from pulling in the ABI library's dynamic_cast code, about 3 KB on a
+// Cortex-M3. That code is still linked if the program throws or catches a
+// non-class type, such as an int or a pointer, because the ABI library
+// defines those types' type_info objects in the same object file. A type_info
+// points 8 bytes into its vtable, past the offset to top and the type_info
+// pointer, which is why each has two words. The second words differ so that the
+// linker can't merge the three into one address.
 extern "C"
 {
-  // mangled name for vtable for __cxxabi::__class_type_info
-  extern void* _ZTVN10__cxxabiv117__class_type_infoE[];
-  // mangled name for vtable for __cxxabi::__si_class_type_info
-  extern void* _ZTVN10__cxxabiv120__si_class_type_infoE[];
-  // mangled name for vtable for __cxxabi::__vmi_class_type_info
-  extern void* _ZTVN10__cxxabiv121__vmi_class_type_infoE[];
+  // vtable for __cxxabiv1::__class_type_info
+  [[gnu::weak]] extern std::uintptr_t const
+    _ZTVN10__cxxabiv117__class_type_infoE[2] = { 0, 1 };
+  // vtable for __cxxabiv1::__si_class_type_info
+  [[gnu::weak]] extern std::uintptr_t const
+    _ZTVN10__cxxabiv120__si_class_type_infoE[2] = { 0, 2 };
+  // vtable for __cxxabiv1::__vmi_class_type_info
+  [[gnu::weak]] extern std::uintptr_t const
+    _ZTVN10__cxxabiv121__vmi_class_type_infoE[2] = { 0, 3 };
 }
 // NOLINTEND(readability-identifier-naming)
 // NOLINTEND(bugprone-reserved-identifier)
