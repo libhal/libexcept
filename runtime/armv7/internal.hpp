@@ -60,12 +60,12 @@ struct register_t
 {
   std::uintptr_t data;
 
-  register_t()
+  constexpr register_t()
     : data(0)
   {
   }
 
-  register_t(std::uintptr_t p_data)
+  constexpr register_t(std::uintptr_t p_data)
     : data(p_data)
   {
   }
