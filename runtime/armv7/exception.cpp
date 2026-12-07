@@ -822,12 +822,6 @@ inline void enter_function(exception_control_block& p_exception_object)
   }
 }
 
-template<size_t Amount>
-constexpr std::uint32_t vsp_deallocate_amount()
-{
-  return Amount + 1;
-}
-
 enum class pop_lr : std::uint8_t
 {
   skip = 0,
@@ -903,70 +897,70 @@ void unwind_frame(instructions_t const& p_instructions, cortex_m_cpu& p_cpu)
 #pragma clang diagnostic ignored "-Wgnu-label-as-value"
 #endif
   static constexpr std::array<void*, 256> jump_table{
-    &&vsp_add_0,   // [0]
-    &&vsp_add_1,   // [1]
-    &&vsp_add_2,   // [2]
-    &&vsp_add_3,   // [3]
-    &&vsp_add_4,   // [4]
-    &&vsp_add_5,   // [5]
-    &&vsp_add_6,   // [6]
-    &&vsp_add_7,   // [7]
-    &&vsp_add_8,   // [8]
-    &&vsp_add_9,   // [9]
-    &&vsp_add_10,  // [10]
-    &&vsp_add_11,  // [11]
-    &&vsp_add_12,  // [12]
-    &&vsp_add_13,  // [13]
-    &&vsp_add_14,  // [14]
-    &&vsp_add_15,  // [15]
-    &&vsp_add_16,  // [16]
-    &&vsp_add_17,  // [17]
-    &&vsp_add_18,  // [18]
-    &&vsp_add_19,  // [19]
-    &&vsp_add_20,  // [20]
-    &&vsp_add_21,  // [21]
-    &&vsp_add_22,  // [22]
-    &&vsp_add_23,  // [23]
-    &&vsp_add_24,  // [24]
-    &&vsp_add_25,  // [25]
-    &&vsp_add_26,  // [26]
-    &&vsp_add_27,  // [27]
-    &&vsp_add_28,  // [28]
-    &&vsp_add_29,  // [29]
-    &&vsp_add_30,  // [30]
-    &&vsp_add_31,  // [31]
-    &&vsp_add_32,  // [32]
-    &&vsp_add_33,  // [33]
-    &&vsp_add_34,  // [34]
-    &&vsp_add_35,  // [35]
-    &&vsp_add_36,  // [36]
-    &&vsp_add_37,  // [37]
-    &&vsp_add_38,  // [38]
-    &&vsp_add_39,  // [39]
-    &&vsp_add_40,  // [40]
-    &&vsp_add_41,  // [41]
-    &&vsp_add_42,  // [42]
-    &&vsp_add_43,  // [43]
-    &&vsp_add_44,  // [44]
-    &&vsp_add_45,  // [45]
-    &&vsp_add_46,  // [46]
-    &&vsp_add_47,  // [47]
-    &&vsp_add_48,  // [48]
-    &&vsp_add_49,  // [49]
-    &&vsp_add_50,  // [50]
-    &&vsp_add_51,  // [51]
-    &&vsp_add_52,  // [52]
-    &&vsp_add_53,  // [53]
-    &&vsp_add_54,  // [54]
-    &&vsp_add_55,  // [55]
-    &&vsp_add_56,  // [56]
-    &&vsp_add_57,  // [57]
-    &&vsp_add_58,  // [58]
-    &&vsp_add_59,  // [59]
-    &&vsp_add_60,  // [60]
-    &&vsp_add_61,  // [61]
-    &&vsp_add_62,  // [62]
-    &&vsp_add_63,  // [63]
+    &&vsp_add,  // [0]
+    &&vsp_add,  // [1]
+    &&vsp_add,  // [2]
+    &&vsp_add,  // [3]
+    &&vsp_add,  // [4]
+    &&vsp_add,  // [5]
+    &&vsp_add,  // [6]
+    &&vsp_add,  // [7]
+    &&vsp_add,  // [8]
+    &&vsp_add,  // [9]
+    &&vsp_add,  // [10]
+    &&vsp_add,  // [11]
+    &&vsp_add,  // [12]
+    &&vsp_add,  // [13]
+    &&vsp_add,  // [14]
+    &&vsp_add,  // [15]
+    &&vsp_add,  // [16]
+    &&vsp_add,  // [17]
+    &&vsp_add,  // [18]
+    &&vsp_add,  // [19]
+    &&vsp_add,  // [20]
+    &&vsp_add,  // [21]
+    &&vsp_add,  // [22]
+    &&vsp_add,  // [23]
+    &&vsp_add,  // [24]
+    &&vsp_add,  // [25]
+    &&vsp_add,  // [26]
+    &&vsp_add,  // [27]
+    &&vsp_add,  // [28]
+    &&vsp_add,  // [29]
+    &&vsp_add,  // [30]
+    &&vsp_add,  // [31]
+    &&vsp_add,  // [32]
+    &&vsp_add,  // [33]
+    &&vsp_add,  // [34]
+    &&vsp_add,  // [35]
+    &&vsp_add,  // [36]
+    &&vsp_add,  // [37]
+    &&vsp_add,  // [38]
+    &&vsp_add,  // [39]
+    &&vsp_add,  // [40]
+    &&vsp_add,  // [41]
+    &&vsp_add,  // [42]
+    &&vsp_add,  // [43]
+    &&vsp_add,  // [44]
+    &&vsp_add,  // [45]
+    &&vsp_add,  // [46]
+    &&vsp_add,  // [47]
+    &&vsp_add,  // [48]
+    &&vsp_add,  // [49]
+    &&vsp_add,  // [50]
+    &&vsp_add,  // [51]
+    &&vsp_add,  // [52]
+    &&vsp_add,  // [53]
+    &&vsp_add,  // [54]
+    &&vsp_add,  // [55]
+    &&vsp_add,  // [56]
+    &&vsp_add,  // [57]
+    &&vsp_add,  // [58]
+    &&vsp_add,  // [59]
+    &&vsp_add,  // [60]
+    &&vsp_add,  // [61]
+    &&vsp_add,  // [62]
+    &&vsp_add,  // [63]
 
     &&vsp_subtract,  // [64]
     &&vsp_subtract,  // [65]
@@ -1078,7 +1072,8 @@ void unwind_frame(instructions_t const& p_instructions, cortex_m_cpu& p_cpu)
     &&reserved_or_spare_thus_terminate,  // [0b1001'1101 = 157]
     // Reserved as prefix for Intel Wireless MMX register to register moves
     &&assign_to_vsp_to_reg_nnnn,         // [0b1001'1110 = 158]
-    &&reserved_or_spare_thus_terminate,  // [0b1001'1111 = 159 reg 15 reserved]
+    &&reserved_or_spare_thus_terminate,  // [0b1001'1111 = 159 reg 15
+                                         // reserved]
 
     // 10100nnn
     &&pop_off_stack_r4_to_r4,   // 0b10100'000 [160]
@@ -1119,7 +1114,7 @@ void unwind_frame(instructions_t const& p_instructions, cortex_m_cpu& p_cpu)
     // Pop Return Address Authentication Code pseudo-register. The code is one
     // word, and the runtime doesn't authenticate return addresses, so this
     // skips the word, the same as `vsp = vsp + 4`.
-    &&vsp_add_0,  // 10110100 [180]
+    &&skip_authentication_code,  // 10110100 [180]
 
     // Use current vsp as modifier in Return Address Authentication. The
     // runtime doesn't authenticate return addresses, so nothing to do.
@@ -1500,197 +1495,16 @@ void unwind_frame(instructions_t const& p_instructions, cortex_m_cpu& p_cpu)
   // +=========================================================================+
   // |                                Add VSP                                  |
   // +=========================================================================+
-  vsp_add_0:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<0>();
+  // 00xxxxxx: vsp = vsp + (xxxxxx << 2) + 4, in words: xxxxxx + 1. The top
+  // two bits are 0, so the opcode is xxxxxx.
+  vsp_add:
+    sp_ptr = sp_ptr + (*(instruction_ptr - 1U) + 1U);
     continue;
-  vsp_add_1:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<1>();
-    continue;
-  vsp_add_2:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<2>();
-    continue;
-  vsp_add_3:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<3>();
-    continue;
-  vsp_add_4:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<4>();
-    continue;
-  vsp_add_5:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<5>();
-    continue;
-  vsp_add_6:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<6>();
-    continue;
-  vsp_add_7:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<7>();
-    continue;
-  vsp_add_8:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<8>();
-    continue;
-  vsp_add_9:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<9>();
-    continue;
-  vsp_add_10:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<10>();
-    continue;
-  vsp_add_11:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<11>();
-    continue;
-  vsp_add_12:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<12>();
-    continue;
-  vsp_add_13:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<13>();
-    continue;
-  vsp_add_14:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<14>();
-    continue;
-  vsp_add_15:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<15>();
-    continue;
-  vsp_add_16:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<16>();
-    continue;
-  vsp_add_17:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<17>();
-    continue;
-  vsp_add_18:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<18>();
-    continue;
-  vsp_add_19:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<19>();
-    continue;
-  vsp_add_20:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<20>();
-    continue;
-  vsp_add_21:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<21>();
-    continue;
-  vsp_add_22:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<22>();
-    continue;
-  vsp_add_23:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<23>();
-    continue;
-  vsp_add_24:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<24>();
-    continue;
-  vsp_add_25:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<25>();
-    continue;
-  vsp_add_26:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<26>();
-    continue;
-  vsp_add_27:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<27>();
-    continue;
-  vsp_add_28:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<28>();
-    continue;
-  vsp_add_29:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<29>();
-    continue;
-  vsp_add_30:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<30>();
-    continue;
-  vsp_add_31:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<31>();
-    continue;
-  vsp_add_32:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<32>();
-    continue;
-  vsp_add_33:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<33>();
-    continue;
-  vsp_add_34:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<34>();
-    continue;
-  vsp_add_35:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<35>();
-    continue;
-  vsp_add_36:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<36>();
-    continue;
-  vsp_add_37:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<37>();
-    continue;
-  vsp_add_38:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<38>();
-    continue;
-  vsp_add_39:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<39>();
-    continue;
-  vsp_add_40:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<40>();
-    continue;
-  vsp_add_41:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<41>();
-    continue;
-  vsp_add_42:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<42>();
-    continue;
-  vsp_add_43:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<43>();
-    continue;
-  vsp_add_44:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<44>();
-    continue;
-  vsp_add_45:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<45>();
-    continue;
-  vsp_add_46:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<46>();
-    continue;
-  vsp_add_47:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<47>();
-    continue;
-  vsp_add_48:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<48>();
-    continue;
-  vsp_add_49:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<49>();
-    continue;
-  vsp_add_50:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<50>();
-    continue;
-  vsp_add_51:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<51>();
-    continue;
-  vsp_add_52:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<52>();
-    continue;
-  vsp_add_53:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<53>();
-    continue;
-  vsp_add_54:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<54>();
-    continue;
-  vsp_add_55:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<55>();
-    continue;
-  vsp_add_56:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<56>();
-    continue;
-  vsp_add_57:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<57>();
-    continue;
-  vsp_add_58:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<58>();
-    continue;
-  vsp_add_59:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<59>();
-    continue;
-  vsp_add_60:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<60>();
-    continue;
-  vsp_add_61:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<61>();
-    continue;
-  vsp_add_62:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<62>();
-    continue;
-  vsp_add_63:
-    sp_ptr = sp_ptr + vsp_deallocate_amount<63>();
+
+  // 10110100: pops the return address authentication code, which the runtime
+  // doesn't check, so it skips the code's one word.
+  skip_authentication_code:
+    sp_ptr = sp_ptr + 1;
     continue;
 
   // +=========================================================================+
