@@ -19,9 +19,11 @@ Cycles per throw (the minimum of 1,000 throws):
 | ------------------------------- | -----: | -----: |
 | libc++abi + libunwind (LLVM 23) | 61,281 | 42,704 |
 | libexcept                       |  4,300 |  2,910 |
+| libexcept + nearpoint           |  4,059 |  2,609 |
 
 At 72 MHz a throw takes 93.0% less time with libexcept (14.3× faster), and at
-8 MHz 93.2% less (14.7× faster). At 72 MHz, flash wait states make throw
+8 MHz 93.2% less (14.7× faster). With [nearpoint](nearpoint/README.md), it's
+93.4% less (15.1× faster) at 72 MHz and 93.9% less (16.4× faster) at 8 MHz. At 72 MHz, flash wait states make throw
 time move by up to ±150 cycles with where the code lands.
 
 Size of the runtime in the same image:
@@ -30,14 +32,18 @@ Size of the runtime in the same image:
 | --------------------- | --------: | ----: |
 | libc++abi + libunwind |   9,161 B | 525 B |
 | libexcept             |   3,591 B | 196 B |
+| libexcept + nearpoint |   3,831 B | 196 B |
 
 - **Flash** is the runtime's code and constant data. The toolchain runtime
   also pulls in picolibc's `free()` (164 B).
 - **RAM** doesn't count the storage for exception objects. libc++abi's is
   mostly a 512 B emergency heap. libexcept's is mostly a 164 B thread-local
   control block.
-- **Whole image:** 17,173 B with libc++abi + libunwind and 10,648 B with
-  libexcept.
+- **Nearpoint:** 3,751 B of runtime code and data plus the 80 B table, which
+  sits in flash.
+- **Whole image:** 17,173 B with libc++abi + libunwind, 10,648 B with
+  libexcept and 10,720 B with nearpoint. Nearpoint's table is partly paid for
+  by a shorter exception index: 22 entries against 44.
 
 ### Compared with return values
 
@@ -50,16 +56,19 @@ when nothing fails.
 | --- | ---: | ---: | ---: |
 | Error, libc++abi + libunwind | 44,738 | 192,555 | 849,920 |
 | Error, libexcept | 3,542 | 11,307 | 46,011 |
+| Error, libexcept + nearpoint | 3,163 | 10,290 | 42,555 |
 | Error, `std::expected<int, error_code>` | 46 | 529 | 2,669 |
 | Success, exceptions | 46 | 415 | 2,060 |
 | Success, `std::expected<int, error_code>` | 48 | 554 | 2,794 |
 
-- **Error path:** a libexcept throw costs 11–21× as much as returning
-  `std::expected`. libc++abi + libunwind costs 105–364× as much.
+- **Error path:** at 10 and 50 frames, a libexcept throw costs 17–21× as much
+  as returning `std::expected`, 16–20× with nearpoint, and 318–364× with
+  libc++abi + libunwind. At 1 frame the throw's fixed cost dominates: 77×
+  with libexcept.
 - **Success path:** exceptions cost nothing at run time, while each
   `std::expected` frame checks its result: 41 cycles per frame against 56.
 - **Break-even:** at 10 frames, exceptions take less time overall when fewer
-  than about 1 call in 79 fails.
+  than about 1 call in 79 fails, or 1 in 71 with nearpoint.
 - **Flash per frame:** 98 B for a frame with a destructor that exceptions
   unwind, 72 B for the same frame returning `std::expected`. Without
   destructors it's 39 B against 58 B, because ld.lld merges the frames'
