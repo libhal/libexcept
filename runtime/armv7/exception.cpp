@@ -553,29 +553,43 @@ inline call_site_info parse_call_site(std::uint8_t const** p_lsda,
   std::terminate();
 }
 
+/// @return the byte after the Count ULEB128 values that start at p_ptr
+template<std::size_t Count>
+inline std::uint8_t const* skip_uleb128(std::uint8_t const* p_ptr)
+{
+  // Every byte but a value's last has its top bit set
+  for (std::size_t value = 0; value < Count; value++) {
+    while ((*p_ptr & 0x80U) != 0) {
+      p_ptr++;
+    }
+    p_ptr++;
+  }
+  return p_ptr;
+}
+
 inline call_site_info parse_uleb128_call_site(
   std::uint8_t const* p_lsda,
   std::uint32_t p_rel_pc,
   std::uint8_t const* p_call_site_end)
 {
-  call_site_info info;
-
+  // Records are sorted by start. Only the record that covers the call needs
+  // its landing pad and action decoded. The others are skipped.
   do {
-    auto const values = multi_read_uleb128<4>(p_lsda);
-    auto const& start = values.data[0];
-    auto const& length = values.data[1];
-    auto const& landing_pad = values.data[2];
-    auto const& action = values.data[3];
-    if (start <= p_rel_pc && p_rel_pc <= start + length) {
-      if (landing_pad == 0) {
-        info.unwind = true;
-      } else {
-        info.landing_pad = landing_pad;
-        info.action = action;
-      }
-      return info;
+    auto const range = multi_read_uleb128<2>(p_lsda);
+    auto const start = range.data[0];
+    auto const length = range.data[1];
+    if (p_rel_pc < start) {
+      break;
     }
-    p_lsda = values.last_read;
+    if (p_rel_pc <= (start + length)) {
+      auto const target = multi_read_uleb128<2>(range.last_read);
+      auto const landing_pad = target.data[0];
+      if (landing_pad == 0) {
+        return { .unwind = true };
+      }
+      return { .landing_pad = landing_pad, .action = target.data[1] };
+    }
+    p_lsda = skip_uleb128<2>(range.last_read);
   } while (p_lsda < p_call_site_end);
 
   // No record covers the call, so it wasn't expected to throw
