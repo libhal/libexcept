@@ -56,8 +56,9 @@ namespace except {
 
 // One control block per thread: each holds the exception that thread is
 // throwing or handling. Without threads, picolibc's startup sets up the one
-// TLS block and this behaves like a global.
-thread_local exception_control_block control_block{};
+// TLS block and this behaves like a global. constinit keeps it in .tbss with
+// no initializer to run, so a thread's first access needs no guard check.
+constinit thread_local exception_control_block control_block{};
 
 su16_t* get_su16(void* p_ptr)
 {
