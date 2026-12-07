@@ -2186,15 +2186,26 @@ void take_ownership(exception_control_block& p_control_block,
   flatten_rtti(object_of(p_header), p_control_block.type_info, p_header.type);
 }
 
-// Pushes p_header onto the stack of propagating exceptions and makes it the
-// owner of the unwind state.
+// Makes p_header the newest exception and the owner of the unwind state.
 void start_propagating(exception_control_block& p_control_block,
                        exception_header& p_header)
 {
-  p_header.next_propagating = p_control_block.propagating;
-  p_control_block.propagating = &p_header;
+  p_header.next = p_control_block.exceptions;
+  p_control_block.exceptions = &p_header;
   p_control_block.uncaught++;
   take_ownership(p_control_block, p_header);
+}
+
+// The link to the newest exception with a running handler. That's the newest
+// exception, unless exceptions thrown inside its handler are still
+// propagating.
+exception_header** handled_link(exception_control_block& p_control_block)
+{
+  auto** link = &p_control_block.exceptions;
+  while (*link != nullptr and (*link)->handler_count == 0) {
+    link = &(*link)->next;
+  }
+  return link;
 }
 
 // Called when a cleanup ends after throwing and catching its own exception,
@@ -2204,7 +2215,7 @@ void start_propagating(exception_control_block& p_control_block,
 [[gnu::noinline]] void resume_other_exception(
   exception_control_block& p_control_block)
 {
-  auto& header = *p_control_block.propagating;
+  auto& header = *p_control_block.exceptions;
   take_ownership(p_control_block, header);
   auto const& entry = index_entry_for(p_control_block.cpu);
   p_control_block.cache.entry_ptr = &entry;
@@ -2317,14 +2328,12 @@ extern "C"
   void __wrap___cxa_end_catch()
   {
     auto& control_block = except::control_block;
-    auto& header = *control_block.caught;
+    auto** const link = except::handled_link(control_block);
+    auto& header = **link;
     if (header.handler_count < 0) {
       // The handler that rethrew this exception ended. The exception is still
       // propagating, so it isn't destroyed.
       header.handler_count++;
-      if (header.handler_count == 0) {
-        control_block.caught = header.next_caught;
-      }
       return;
     }
     header.handler_count--;
@@ -2332,7 +2341,7 @@ extern "C"
       return;
     }
     // Unlink it first: the destructor may throw and catch its own exception.
-    control_block.caught = header.next_caught;
+    *link = header.next;
     auto* const thrown_object = except::object_of(header);
     if (header.destructor != nullptr) {
       header.destructor(thrown_object);
@@ -2344,8 +2353,7 @@ extern "C"
   void* __wrap___cxa_begin_catch(void*)
   {
     auto& control_block = except::control_block;
-    auto& header = *control_block.propagating;
-    control_block.propagating = header.next_propagating;
+    auto& header = *control_block.exceptions;
     control_block.uncaught--;
     // A rethrown exception caught before the handler that rethrew it ended
     // has a negative count, and that handler still counts.
@@ -2353,10 +2361,6 @@ extern "C"
       header.handler_count = -header.handler_count;
     }
     header.handler_count++;
-    if (control_block.caught != &header) {
-      header.next_caught = control_block.caught;
-      control_block.caught = &header;
-    }
     control_block.cache.state(except::runtime_state::handled_state);
     return except::object_of(header);
   }
@@ -2365,7 +2369,7 @@ extern "C"
   void __wrap___cxa_end_cleanup()
   {
     auto& control_block = except::control_block;
-    if (control_block.owner != control_block.propagating) [[unlikely]] {
+    if (control_block.owner != control_block.exceptions) [[unlikely]] {
       except::capture_cpu_core(control_block.cpu);
       // Always false. It gives this function unwind instructions, which the
       // next line uses to unwind this function's own frame.
@@ -2388,7 +2392,7 @@ extern "C"
   // NOLINTEND(readability-identifier-naming)
   {
     auto& control_block = except::control_block;
-    if (control_block.owner != control_block.propagating) [[unlikely]] {
+    if (control_block.owner != control_block.exceptions) [[unlikely]] {
       except::capture_cpu_core(control_block.cpu);
       // Always false. It gives this function unwind instructions, which the
       // next line uses to unwind this function's own frame.
@@ -2418,13 +2422,18 @@ extern "C"
 
     except::capture_cpu_core(control_block.cpu);
 
-    auto* const header = control_block.caught;
+    auto** const link = except::handled_link(control_block);
+    auto* const header = *link;
     if (header == nullptr) {
       std::terminate();
     }
     // Negative until the handler that rethrew it ends. See
     // __wrap___cxa_end_catch().
-    header->handler_count = -header->handler_count;
+    if (header->handler_count > 0) {
+      header->handler_count = -header->handler_count;
+    }
+    // It becomes the newest exception again.
+    *link = header->next;
     except::start_propagating(control_block, *header);
     control_block.cache.state(except::runtime_state::get_next_frame);
 

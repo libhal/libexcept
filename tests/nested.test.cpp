@@ -115,6 +115,23 @@ struct rethrowing_guard
   }
 };
 
+// Rethrows the exception whose handler is running and catches it again,
+// inside a destructor that runs while another exception leaves that handler.
+struct handled_rethrowing_guard
+{
+  handled_rethrowing_guard() = default;
+  handled_rethrowing_guard(handled_rethrowing_guard const&) = delete;
+  handled_rethrowing_guard& operator=(handled_rethrowing_guard const&) = delete;
+  ~handled_rethrowing_guard()
+  {
+    try {
+      throw;
+    } catch (error const& p_error) {
+      caught_in_destructor = p_error.value;
+    }
+  }
+};
+
 [[gnu::noinline]] void unwind_through_throwing_guard()
 {
   throwing_guard guard;
@@ -204,6 +221,21 @@ int main()
   check("rethrow_in_destructor", 1, 2, unwind_through_rethrowing_guard);
   if (caught_in_destructor != 3) {
     fail("rethrow_in_destructor", "destructor caught the wrong value");
+  }
+
+  // catch (A) { guard; throw B; }: while B leaves A's handler, the guard's
+  // destructor rethrows A, the exception being handled, and catches it.
+  caught_in_destructor = 0;
+  check("rethrow_handled_during_unwind", 2, 2, [] {
+    try {
+      throw_error(1);
+    } catch (error const&) {
+      handled_rethrowing_guard guard;
+      throw_other_error(2);
+    }
+  });
+  if (caught_in_destructor != 1) {
+    fail("rethrow_handled_during_unwind", "destructor caught the wrong value");
   }
 
   if (failures == 0) {

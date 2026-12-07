@@ -518,16 +518,14 @@ struct exception_header
 {
   /// Size of the whole allocation, which operator delete needs
   std::size_t size;
-  /// Next exception in the thread's list of caught exceptions
-  exception_header* next_caught;
-  /// Next exception in the thread's stack of propagating exceptions
-  exception_header* next_propagating;
+  /// Next older exception in the thread's list
+  exception_header* next;
   /// Type of the thrown object
   std::type_info const* type;
   /// Destructor of the thrown object, or null if it is trivial
   destructor_t* destructor;
-  /// Number of active handlers. Negative while the exception is rethrown and
-  /// the handler that rethrew it hasn't ended yet.
+  /// Number of active handlers. 0 while the exception propagates. Negative
+  /// while it is rethrown and the handler that rethrew it hasn't ended yet.
   std::int32_t handler_count;
 };
 
@@ -558,11 +556,10 @@ struct exception_control_block
   /// The exception that cpu, type_info and cache describe. When a cleanup
   /// resumes unwinding a different exception, they must be rebuilt.
   exception_header* owner = nullptr;
-  /// Most recently caught exception whose handler hasn't ended
-  exception_header* caught = nullptr;
-  /// Exception unwinding now. Below it are exceptions whose unwinding paused
-  /// to run a cleanup that threw.
-  exception_header* propagating = nullptr;
+  /// The thread's live exceptions, newest first. The newest is the one being
+  /// thrown, caught, or resumed after a cleanup. Older ones are being handled,
+  /// or their unwinding paused to run a cleanup that threw.
+  exception_header* exceptions = nullptr;
   /// Exceptions thrown and not yet caught, for std::uncaught_exceptions()
   std::uint32_t uncaught = 0;
 };
