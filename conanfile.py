@@ -141,12 +141,23 @@ class except_conan(ConanFile):
              "*.ld",
              dst=Path(self.package_folder) / "linker_scripts",
              src=Path(self.source_folder) / "linker_scripts")
+        # libexcept_nearpoint() and the linker it runs. See package_info().
+        for pattern in ("*.cmake", "*.py"):
+            copy(self,
+                 pattern,
+                 dst=Path(self.package_folder) / "lib" / "cmake" / "nearpoint",
+                 src=Path(self.source_folder) / "nearpoint")
 
         cmake = CMake(self)
         cmake.install()
 
     def package_info(self):
         self.cpp_info.set_property("cmake_target_name", "libexcept::libexcept")
+        # find_package(libexcept) includes this file, which defines
+        # libexcept_nearpoint()
+        self.cpp_info.set_property(
+            "cmake_build_modules",
+            ["lib/cmake/nearpoint/LibexceptNearpoint.cmake"])
         self.cpp_info.defines = ["LIBEXCEPT=1"]
         self.cpp_info.exelinkflags.extend([
             "-fexceptions",

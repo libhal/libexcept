@@ -16,6 +16,11 @@ cmake_minimum_required(VERSION 3.21)
 
 project(libexcept LANGUAGES CXX)
 
+# libexcept_nearpoint(), for programs that use this project through
+# FetchContent or add_subdirectory. The Conan package gives the same function
+# to find_package() users.
+include(${CMAKE_CURRENT_SOURCE_DIR}/nearpoint/LibexceptNearpoint.cmake)
+
 # This file needs only CMake, so the library also works through
 # FetchContent or add_subdirectory without Conan.
 
@@ -150,6 +155,29 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR AND CMAKE_CROSSCOMPILING
   add_executable(test_cleanup tests/cleanup.test.cpp)
   target_link_libraries(test_cleanup PRIVATE cortex_m_test_support)
   add_test(NAME test_cleanup COMMAND test_cleanup)
+
+  # The runtime finds index entries with the nearpoint table in these
+  # programs. 64-byte blocks spread even these small programs over many
+  # blocks. test_nearpoint checks that the table is in use, and the others
+  # run the tests above with it.
+  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    add_executable(test_nearpoint
+      tests/nearpoint.test.cpp
+      tests/throw_frames.cpp
+    )
+    target_link_libraries(test_nearpoint PRIVATE cortex_m_test_support)
+    libexcept_nearpoint(test_nearpoint BLOCK_SIZE 64)
+    add_test(NAME test_nearpoint COMMAND test_nearpoint)
+
+    foreach(test test_throw test_nested test_catch_type test_large_lsda
+                 test_cleanup)
+      get_target_property(sources ${test} SOURCES)
+      add_executable(${test}_nearpoint ${sources})
+      target_link_libraries(${test}_nearpoint PRIVATE cortex_m_test_support)
+      libexcept_nearpoint(${test}_nearpoint BLOCK_SIZE 64)
+      add_test(NAME ${test}_nearpoint COMMAND ${test}_nearpoint)
+    endforeach()
+  endif()
 
   # A GCC build can link objects that Clang compiled, and Clang emits unwind
   # instructions that GCC doesn't. test_throw_clang_frames builds
