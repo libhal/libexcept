@@ -67,6 +67,7 @@ class except_conan(ConanFile):
         "-Wl,--wrap=__cxa_begin_catch",
         "-Wl,--wrap=__cxa_end_cleanup",
         "-Wl,--wrap=_Unwind_Resume",
+        "-Wl,--wrap=__cxa_uncaught_exceptions",
         # __wrap___cxa_throw() expects an exception from
         # __wrap___cxa_allocate_exception(), which readies the control
         # block. Without these, the C++ runtime's allocator runs instead,

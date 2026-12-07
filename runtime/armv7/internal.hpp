@@ -401,15 +401,10 @@ struct exception_cache
   std::uint32_t const* personality = nullptr;
   std::uint32_t rel_address;
   runtime_state inner_state;
-  bool previously_rethrown = false;
 
   static constexpr auto state_mask = bit_mask{
     .position = 24,
     .width = 4,
-  };
-  static constexpr auto rethrown_mask = bit_mask{
-    .position = 28,
-    .width = 1,
   };
   static constexpr auto relative_address_mask = bit_mask{
     .position = 0,
@@ -429,16 +424,6 @@ struct exception_cache
   constexpr void state(runtime_state p_state)
   {
     inner_state = p_state;
-  }
-
-  constexpr void rethrown(bool p_rethrown)
-  {
-    previously_rethrown = p_rethrown;
-  }
-
-  [[nodiscard]] constexpr bool rethrown() const
-  {
-    return previously_rethrown;
   }
 
   constexpr void relative_address(std::uint32_t p_rel_address)
@@ -522,10 +507,32 @@ struct flattened_hierarchy
   }
 };
 
+/**
+ * @brief The runtime's record of one exception, stored before the object
+ *
+ * Several exceptions can be alive at once: one thrown from a handler, or from
+ * a destructor that runs during unwinding. Each one keeps its own type,
+ * destructor and handler count here.
+ */
+struct exception_header
+{
+  /// Size of the whole allocation, which operator delete needs
+  std::size_t size;
+  /// Next older exception in the thread's list
+  exception_header* next;
+  /// Type of the thrown object
+  std::type_info const* type;
+  /// Destructor of the thrown object, or null if it is trivial
+  destructor_t* destructor;
+  /// Number of active handlers. 0 while the exception propagates. Negative
+  /// while it is rethrown and the handler that rethrew it hasn't ended yet.
+  std::int32_t handler_count;
+};
+
 template<typename T = std::byte>
 struct exception_allocation
 {
-  std::size_t size = 0uz;
+  exception_header header;
   alignas(std::max_align_t) T data;
 };
 
@@ -540,12 +547,21 @@ exception_allocation<T>* get_allocation_from_exception(void* p_exception_ptr)
 
 struct exception_control_block
 {
+  /// Registers of the frame being unwound
   cortex_m_cpu cpu{};
+  /// Types a handler can catch the owner as
   flattened_hierarchy<4> type_info{};
-  void* thrown_object;
   std::size_t choosen_type_offset = 0;
-  destructor_t* destructor = nullptr;
   exception_cache cache{};
+  /// The exception that cpu, type_info and cache describe. When a cleanup
+  /// resumes unwinding a different exception, they must be rebuilt.
+  exception_header* owner = nullptr;
+  /// The thread's live exceptions, newest first. The newest is the one being
+  /// thrown, caught, or resumed after a cleanup. Older ones are being handled,
+  /// or their unwinding paused to run a cleanup that threw.
+  exception_header* exceptions = nullptr;
+  /// Exceptions thrown and not yet caught, for std::uncaught_exceptions()
+  std::uint32_t uncaught = 0;
 };
 
 constexpr auto ecb_size = sizeof(exception_control_block);

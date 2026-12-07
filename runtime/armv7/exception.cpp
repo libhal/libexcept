@@ -43,6 +43,7 @@ extern "C"
   void* __wrap___cxa_begin_catch(void*);
   void __wrap___cxa_end_cleanup();
   void __wrap__Unwind_Resume(void*);
+  unsigned int __wrap___cxa_uncaught_exceptions() noexcept;
   void __wrap___cxa_rethrow() noexcept(false);
   void __wrap___cxa_throw(except::exception_ptr p_thrown_exception,
                           std::type_info* p_type_info,
@@ -1899,6 +1900,20 @@ constexpr instructions_t create_instructions_from_entry(
   return personality_to_unwind_instructions(handler_data);
 }
 
+// The index entry of the function that p_cpu is in.
+index_entry_t const& index_entry_for(cortex_m_cpu const& p_cpu)
+{
+  // pc is a return address, which follows the call. When a function ends with
+  // a call that never returns, such as a call to __cxa_throw(), the return
+  // address is the start of the next function. Subtracting 2 puts it inside
+  // the call instruction, as libgcc's get_eit_entry() does.
+  auto const call_address = p_cpu.pc - 2U;
+  if (__except_abi::normal_table.empty()) {
+    return get_index_entry(call_address);
+  }
+  return get_index_entry_near_point(call_address);
+}
+
 void raise_exception(exception_control_block& p_exception_object)
 {
   while (true) {
@@ -1908,19 +1923,7 @@ void raise_exception(exception_control_block& p_exception_object)
         std::terminate();
       }
       case runtime_state::get_next_frame: {
-        auto const& index_entry = [&p_exception_object]() -> decltype(auto) {
-          // pc is a return address, which follows the call. When a function
-          // ends with a call that never returns, such as a call to
-          // __cxa_throw(), the return address is the start of the next
-          // function. Subtracting 2 puts it inside the call instruction, as
-          // libgcc's get_eit_entry() does.
-          auto const call_address = p_exception_object.cpu.pc - 2U;
-          if (__except_abi::normal_table.empty()) {
-            return get_index_entry(call_address);
-          } else {
-            return get_index_entry_near_point(call_address);
-          }
-        }();
+        auto const& index_entry = index_entry_for(p_exception_object.cpu);
 
         p_exception_object.cache.entry_ptr = &index_entry;
         // SU16 data
@@ -2001,6 +2004,10 @@ instructions_t cache(F* p_function_to_be_cached)
 
 auto const cxa_throw_unwind_instructions = cache(&__wrap___cxa_throw);
 auto const cxa_rethrow_unwind_instructions = cache(&__wrap___cxa_rethrow);
+auto const cxa_end_cleanup_unwind_instructions =
+  cache(&__wrap___cxa_end_cleanup);
+auto const unwind_resume_unwind_instructions = cache(&__wrap__Unwind_Resume);
+
 }  // namespace except
 
 // NOLINTBEGIN(bugprone-reserved-identifier)
@@ -2157,6 +2164,65 @@ void flatten_rtti(exception_ptr p_thrown_exception,
     }
   }
 }
+
+exception_header& header_of(void* p_thrown_object)
+{
+  return get_allocation_from_exception(p_thrown_object)->header;
+}
+
+void* object_of(exception_header& p_header)
+{
+  // The header is the first member of its allocation.
+  return &reinterpret_cast<exception_allocation<>*>(&p_header)->data;
+}
+
+// Makes p_header the exception that the control block's unwind state
+// describes.
+void take_ownership(exception_control_block& p_control_block,
+                    exception_header& p_header)
+{
+  p_control_block.owner = &p_header;
+  p_control_block.type_info.reset();
+  flatten_rtti(object_of(p_header), p_control_block.type_info, p_header.type);
+}
+
+// Makes p_header the newest exception and the owner of the unwind state.
+void start_propagating(exception_control_block& p_control_block,
+                       exception_header& p_header)
+{
+  p_header.next = p_control_block.exceptions;
+  p_control_block.exceptions = &p_header;
+  p_control_block.uncaught++;
+  take_ownership(p_control_block, p_header);
+}
+
+// The link to the newest exception with a running handler. That's the newest
+// exception, unless exceptions thrown inside its handler are still
+// propagating.
+exception_header** handled_link(exception_control_block& p_control_block)
+{
+  auto** link = &p_control_block.exceptions;
+  while (*link != nullptr and (*link)->handler_count == 0) {
+    link = &(*link)->next;
+  }
+  return link;
+}
+
+// Called when a cleanup ends after throwing and catching its own exception,
+// so the unwind state describes that exception instead of the one to resume.
+// The caller has already captured the registers in the cleanup's frame. This
+// rebuilds the rest of the state for the propagating exception.
+[[gnu::noinline]] void resume_other_exception(
+  exception_control_block& p_control_block)
+{
+  auto& header = *p_control_block.exceptions;
+  take_ownership(p_control_block, header);
+  auto const& entry = index_entry_for(p_control_block.cpu);
+  p_control_block.cache.entry_ptr = &entry;
+  if (not entry.has_inlined_personality()) {
+    p_control_block.cache.personality = entry.personality();
+  }
+}
 }  // namespace except
 
 namespace {
@@ -2205,8 +2271,11 @@ extern "C"
   // NOLINTNEXTLINE(readability-identifier-naming)
   void* __wrap___cxa_allocate_exception(size_t p_thrown_size)
   {
-    if (except::control_block.cache.state() !=
-        except::runtime_state::handled_state) {
+    // The state is get_next_frame only between allocating an exception and
+    // throwing it. Being here again means the allocator, or the thrown
+    // object's constructor, threw.
+    if (except::control_block.cache.state() ==
+        except::runtime_state::get_next_frame) {
       std::terminate();
     }
 
@@ -2216,7 +2285,7 @@ extern "C"
     except::control_block.cache.state(except::runtime_state::get_next_frame);
 
     constexpr auto exception_wrapper_size =
-      sizeof(except::exception_allocation<>);
+      offsetof(except::exception_allocation<>, data);
     auto const allocation_amount = exception_wrapper_size + p_thrown_size;
     // using alloc_tag = except::allocation_tag;
 
@@ -2228,7 +2297,8 @@ extern "C"
     auto* object =
       static_cast<except::exception_allocation<>*>(exception_address);
 
-    object->size = allocation_amount;
+    // __wrap___cxa_throw() sets the rest of the header.
+    object->header.size = allocation_amount;
 
     return &object->data;
   }
@@ -2241,7 +2311,7 @@ extern "C"
     // Match the allocation
     constexpr auto align = alignof(std::max_align_t);
     ::operator delete(object,
-                      object->size,
+                      object->header.size,
                       std::align_val_t{ align },
                       except::allocation_tag{});
   }
@@ -2258,32 +2328,58 @@ extern "C"
   void __wrap___cxa_end_catch()
   {
     auto& control_block = except::control_block;
-    if (control_block.cache.rethrown()) {
-      control_block.cache.rethrown(false);
-    } else {
-      // Read both first. The destructor may throw and catch on its own, which
-      // overwrites the control block.
-      auto* const thrown_object = control_block.thrown_object;
-      auto* const destructor = control_block.destructor;
-      if (destructor != nullptr) {
-        destructor(thrown_object);
-      }
-      __wrap___cxa_free_exception(thrown_object);
+    auto** const link = except::handled_link(control_block);
+    auto& header = **link;
+    if (header.handler_count < 0) {
+      // The handler that rethrew this exception ended. The exception is still
+      // propagating, so it isn't destroyed.
+      header.handler_count++;
+      return;
     }
+    header.handler_count--;
+    if (header.handler_count != 0) {
+      return;
+    }
+    // Unlink it first: the destructor may throw and catch its own exception.
+    *link = header.next;
+    auto* const thrown_object = except::object_of(header);
+    if (header.destructor != nullptr) {
+      header.destructor(thrown_object);
+    }
+    __wrap___cxa_free_exception(thrown_object);
   }
 
   // NOLINTNEXTLINE(readability-identifier-naming)
   void* __wrap___cxa_begin_catch(void*)
   {
     auto& control_block = except::control_block;
+    auto& header = *control_block.exceptions;
+    control_block.uncaught--;
+    // A rethrown exception caught before the handler that rethrew it ended
+    // has a negative count, and that handler still counts.
+    if (header.handler_count < 0) {
+      header.handler_count = -header.handler_count;
+    }
+    header.handler_count++;
     control_block.cache.state(except::runtime_state::handled_state);
-    return control_block.thrown_object;
+    return except::object_of(header);
   }
 
   // NOLINTNEXTLINE(readability-identifier-naming)
   void __wrap___cxa_end_cleanup()
   {
     auto& control_block = except::control_block;
+    if (control_block.owner != control_block.exceptions) [[unlikely]] {
+      except::capture_cpu_core(control_block.cpu);
+      // Always false. It gives this function unwind instructions, which the
+      // next line uses to unwind this function's own frame.
+      if (libhal_convince_compiler_to_emit_metadata) {
+        throw std::bad_alloc();
+      }
+      except::unwind_frame(except::cxa_end_cleanup_unwind_instructions,
+                           control_block.cpu);
+      except::resume_other_exception(control_block);
+    }
     control_block.cache.state(except::runtime_state::unwind_frame);
     // Raise exception returns when an error or call to terminate has been found
     except::raise_exception(control_block);
@@ -2296,10 +2392,27 @@ extern "C"
   // NOLINTEND(readability-identifier-naming)
   {
     auto& control_block = except::control_block;
+    if (control_block.owner != control_block.exceptions) [[unlikely]] {
+      except::capture_cpu_core(control_block.cpu);
+      // Always false. It gives this function unwind instructions, which the
+      // next line uses to unwind this function's own frame.
+      if (libhal_convince_compiler_to_emit_metadata) {
+        throw std::bad_alloc();
+      }
+      except::unwind_frame(except::unwind_resume_unwind_instructions,
+                           control_block.cpu);
+      except::resume_other_exception(control_block);
+    }
     control_block.cache.state(except::runtime_state::unwind_frame);
     // Raise exception returns when an error or call to terminate has been found
     except::raise_exception(control_block);
     std::terminate();
+  }
+
+  // NOLINTNEXTLINE(readability-identifier-naming)
+  unsigned int __wrap___cxa_uncaught_exceptions() noexcept
+  {
+    return except::control_block.uncaught;
   }
 
   // NOLINTNEXTLINE(readability-identifier-naming)
@@ -2309,8 +2422,20 @@ extern "C"
 
     except::capture_cpu_core(control_block.cpu);
 
+    auto** const link = except::handled_link(control_block);
+    auto* const header = *link;
+    if (header == nullptr) {
+      std::terminate();
+    }
+    // Negative until the handler that rethrew it ends. See
+    // __wrap___cxa_end_catch().
+    if (header->handler_count > 0) {
+      header->handler_count = -header->handler_count;
+    }
+    // It becomes the newest exception again.
+    *link = header->next;
+    except::start_propagating(control_block, *header);
     control_block.cache.state(except::runtime_state::get_next_frame);
-    control_block.cache.rethrown(true);
 
     // This must ALWAYS evaluate to false. But since the variable is volatile,
     // the compiler will not optimize it away and thus, __wrap___cxa_throw will
@@ -2339,12 +2464,12 @@ extern "C"
   {
     auto& control_block = except::control_block;
 
-    control_block.type_info.reset();
-    control_block.thrown_object = p_thrown_exception;
-    control_block.destructor = p_destructor;
     except::capture_cpu_core(control_block.cpu);
-    except::flatten_rtti(
-      p_thrown_exception, control_block.type_info, p_type_info);
+    auto& header = except::header_of(p_thrown_exception);
+    header.type = p_type_info;
+    header.destructor = p_destructor;
+    header.handler_count = 0;
+    except::start_propagating(control_block, header);
 
     // This must ALWAYS evaluate to false. But since the variable is volatile,
     // the compiler will not optimize it away and thus, __wrap___cxa_throw will
