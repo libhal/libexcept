@@ -114,13 +114,16 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR AND CMAKE_CROSSCOMPILING
     PUBLIC libexcept::libexcept
     INTERFACE $<TARGET_OBJECTS:libexcept>
   )
+  # -L lets the linker script find sections.ld, which it includes
   target_link_options(cortex_m_test_support INTERFACE
     -nostartfiles
+    -L${CMAKE_CURRENT_SOURCE_DIR}/tests/cortex_m
     -T${LIBEXCEPT_TEST_LINKER_SCRIPT}
     ${LIBEXCEPT_LINK_FLAGS}
   )
   set_target_properties(cortex_m_test_support PROPERTIES
-    INTERFACE_LINK_DEPENDS ${LIBEXCEPT_TEST_LINKER_SCRIPT}
+    INTERFACE_LINK_DEPENDS
+      "${LIBEXCEPT_TEST_LINKER_SCRIPT};${CMAKE_CURRENT_SOURCE_DIR}/tests/cortex_m/sections.ld"
   )
 
   add_executable(test_unwind_frame tests/unwind_frame.test.cpp)
@@ -197,4 +200,6 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR AND CMAKE_CROSSCOMPILING
   # An unwinder bug can loop forever, so a hang fails the test.
   get_property(LIBEXCEPT_CORTEX_M_TESTS DIRECTORY PROPERTY TESTS)
   set_tests_properties(${LIBEXCEPT_CORTEX_M_TESTS} PROPERTIES TIMEOUT 30)
+
+  add_subdirectory(benchmarks)
 endif()
