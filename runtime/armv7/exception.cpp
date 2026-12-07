@@ -545,11 +545,12 @@ inline call_site_info parse_call_site(std::uint8_t const** p_lsda,
       if (info.landing_pad == 0) {
         info.unwind = true;
       }
-      break;
+      return info;
     }
   } while (*p_lsda < p_call_site_end);
 
-  return info;
+  // No record covers the call, so it wasn't expected to throw
+  std::terminate();
 }
 
 inline call_site_info parse_uleb128_call_site(
@@ -572,12 +573,13 @@ inline call_site_info parse_uleb128_call_site(
         info.landing_pad = landing_pad;
         info.action = action;
       }
-      break;
+      return info;
     }
     p_lsda = values.last_read;
   } while (p_lsda < p_call_site_end);
 
-  return info;
+  // No record covers the call, so it wasn't expected to throw
+  std::terminate();
 }
 
 class action_decoder
