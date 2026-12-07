@@ -896,156 +896,197 @@ void unwind_frame(instructions_t const& p_instructions, cortex_m_cpu& p_cpu)
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wgnu-label-as-value"
 #endif
-  static constexpr std::array<void*, 256> jump_table{
-    &&vsp_add,  // [0]
-    &&vsp_add,  // [1]
-    &&vsp_add,  // [2]
-    &&vsp_add,  // [3]
-    &&vsp_add,  // [4]
-    &&vsp_add,  // [5]
-    &&vsp_add,  // [6]
-    &&vsp_add,  // [7]
-    &&vsp_add,  // [8]
-    &&vsp_add,  // [9]
-    &&vsp_add,  // [10]
-    &&vsp_add,  // [11]
-    &&vsp_add,  // [12]
-    &&vsp_add,  // [13]
-    &&vsp_add,  // [14]
-    &&vsp_add,  // [15]
-    &&vsp_add,  // [16]
-    &&vsp_add,  // [17]
-    &&vsp_add,  // [18]
-    &&vsp_add,  // [19]
-    &&vsp_add,  // [20]
-    &&vsp_add,  // [21]
-    &&vsp_add,  // [22]
-    &&vsp_add,  // [23]
-    &&vsp_add,  // [24]
-    &&vsp_add,  // [25]
-    &&vsp_add,  // [26]
-    &&vsp_add,  // [27]
-    &&vsp_add,  // [28]
-    &&vsp_add,  // [29]
-    &&vsp_add,  // [30]
-    &&vsp_add,  // [31]
-    &&vsp_add,  // [32]
-    &&vsp_add,  // [33]
-    &&vsp_add,  // [34]
-    &&vsp_add,  // [35]
-    &&vsp_add,  // [36]
-    &&vsp_add,  // [37]
-    &&vsp_add,  // [38]
-    &&vsp_add,  // [39]
-    &&vsp_add,  // [40]
-    &&vsp_add,  // [41]
-    &&vsp_add,  // [42]
-    &&vsp_add,  // [43]
-    &&vsp_add,  // [44]
-    &&vsp_add,  // [45]
-    &&vsp_add,  // [46]
-    &&vsp_add,  // [47]
-    &&vsp_add,  // [48]
-    &&vsp_add,  // [49]
-    &&vsp_add,  // [50]
-    &&vsp_add,  // [51]
-    &&vsp_add,  // [52]
-    &&vsp_add,  // [53]
-    &&vsp_add,  // [54]
-    &&vsp_add,  // [55]
-    &&vsp_add,  // [56]
-    &&vsp_add,  // [57]
-    &&vsp_add,  // [58]
-    &&vsp_add,  // [59]
-    &&vsp_add,  // [60]
-    &&vsp_add,  // [61]
-    &&vsp_add,  // [62]
-    &&vsp_add,  // [63]
+  // The code that runs each unwind instruction. opcode_handler maps each
+  // opcode to one of these, and handler_label holds where its code starts.
+  // The VFP handlers are last, since only builds with an FPU have their code.
+  enum class handler : std::uint8_t
+  {
+    vsp_add,
+    vsp_subtract,
+    refuse_unwind_or_pop,
+    pop_under_mask,
+    assign_to_vsp_to_reg_nnnn,
+    reserved_or_spare_thus_terminate,
+    pop_off_stack_r4_to_r4,
+    pop_off_stack_r4_to_r5,
+    pop_off_stack_r4_to_r6,
+    pop_off_stack_r4_to_r7,
+    pop_off_stack_r4_to_r8,
+    pop_off_stack_r4_to_r9,
+    pop_off_stack_r4_to_r10,
+    pop_off_stack_r4_to_r11,
+    pop_off_stack_r4_to_r4_and_lr,
+    pop_off_stack_r4_to_r5_and_lr,
+    pop_off_stack_r4_to_r6_and_lr,
+    pop_off_stack_r4_to_r7_and_lr,
+    pop_off_stack_r4_to_r8_and_lr,
+    pop_off_stack_r4_to_r9_and_lr,
+    pop_off_stack_r4_to_r10_and_lr,
+    pop_off_stack_r4_to_r11_and_lr,
+    finish_unwind,
+    pop_integer_registers_under_mask_r3_r2_r1_r0,
+    subtract_vsp_using_uleb128,
+    skip_authentication_code,
+    use_vsp_as_authentication_modifier,
+    pop_vfp_registers_saved_by_fstmfdx,
+    pop_vfp_d8_and_up_saved_by_fstmfdx,
+    pop_vfp_d16_and_up_saved_by_vpush,
+    pop_vfp_registers_saved_by_vpush,
+    pop_vfp_d8_and_up_saved_by_vpush,
+  };
 
-    &&vsp_subtract,  // [64]
-    &&vsp_subtract,  // [65]
-    &&vsp_subtract,  // [66]
-    &&vsp_subtract,  // [67]
-    &&vsp_subtract,  // [68]
-    &&vsp_subtract,  // [69]
-    &&vsp_subtract,  // [70]
-    &&vsp_subtract,  // [71]
-    &&vsp_subtract,  // [72]
-    &&vsp_subtract,  // [73]
-    &&vsp_subtract,  // [74]
-    &&vsp_subtract,  // [75]
-    &&vsp_subtract,  // [76]
-    &&vsp_subtract,  // [77]
-    &&vsp_subtract,  // [78]
-    &&vsp_subtract,  // [79]
-    &&vsp_subtract,  // [80]
-    &&vsp_subtract,  // [81]
-    &&vsp_subtract,  // [82]
-    &&vsp_subtract,  // [83]
-    &&vsp_subtract,  // [84]
-    &&vsp_subtract,  // [85]
-    &&vsp_subtract,  // [86]
-    &&vsp_subtract,  // [87]
-    &&vsp_subtract,  // [88]
-    &&vsp_subtract,  // [89]
-    &&vsp_subtract,  // [90]
-    &&vsp_subtract,  // [91]
-    &&vsp_subtract,  // [92]
-    &&vsp_subtract,  // [93]
-    &&vsp_subtract,  // [94]
-    &&vsp_subtract,  // [95]
-    &&vsp_subtract,  // [96]
-    &&vsp_subtract,  // [97]
-    &&vsp_subtract,  // [98]
-    &&vsp_subtract,  // [99]
-    &&vsp_subtract,  // [100]
-    &&vsp_subtract,  // [101]
-    &&vsp_subtract,  // [102]
-    &&vsp_subtract,  // [103]
-    &&vsp_subtract,  // [104]
-    &&vsp_subtract,  // [105]
-    &&vsp_subtract,  // [106]
-    &&vsp_subtract,  // [107]
-    &&vsp_subtract,  // [108]
-    &&vsp_subtract,  // [109]
-    &&vsp_subtract,  // [110]
-    &&vsp_subtract,  // [111]
-    &&vsp_subtract,  // [112]
-    &&vsp_subtract,  // [113]
-    &&vsp_subtract,  // [114]
-    &&vsp_subtract,  // [115]
-    &&vsp_subtract,  // [116]
-    &&vsp_subtract,  // [117]
-    &&vsp_subtract,  // [118]
-    &&vsp_subtract,  // [119]
-    &&vsp_subtract,  // [120]
-    &&vsp_subtract,  // [121]
-    &&vsp_subtract,  // [122]
-    &&vsp_subtract,  // [123]
-    &&vsp_subtract,  // [124]
-    &&vsp_subtract,  // [125]
-    &&vsp_subtract,  // [126]
-    &&vsp_subtract,  // [127]
+  // The handler of each opcode. One byte per opcode, rather than the address of
+  // its code, keeps this table to 256 B.
+  static constexpr std::array<handler, 256> opcode_handler{
+    handler::vsp_add,  // [0]
+    handler::vsp_add,  // [1]
+    handler::vsp_add,  // [2]
+    handler::vsp_add,  // [3]
+    handler::vsp_add,  // [4]
+    handler::vsp_add,  // [5]
+    handler::vsp_add,  // [6]
+    handler::vsp_add,  // [7]
+    handler::vsp_add,  // [8]
+    handler::vsp_add,  // [9]
+    handler::vsp_add,  // [10]
+    handler::vsp_add,  // [11]
+    handler::vsp_add,  // [12]
+    handler::vsp_add,  // [13]
+    handler::vsp_add,  // [14]
+    handler::vsp_add,  // [15]
+    handler::vsp_add,  // [16]
+    handler::vsp_add,  // [17]
+    handler::vsp_add,  // [18]
+    handler::vsp_add,  // [19]
+    handler::vsp_add,  // [20]
+    handler::vsp_add,  // [21]
+    handler::vsp_add,  // [22]
+    handler::vsp_add,  // [23]
+    handler::vsp_add,  // [24]
+    handler::vsp_add,  // [25]
+    handler::vsp_add,  // [26]
+    handler::vsp_add,  // [27]
+    handler::vsp_add,  // [28]
+    handler::vsp_add,  // [29]
+    handler::vsp_add,  // [30]
+    handler::vsp_add,  // [31]
+    handler::vsp_add,  // [32]
+    handler::vsp_add,  // [33]
+    handler::vsp_add,  // [34]
+    handler::vsp_add,  // [35]
+    handler::vsp_add,  // [36]
+    handler::vsp_add,  // [37]
+    handler::vsp_add,  // [38]
+    handler::vsp_add,  // [39]
+    handler::vsp_add,  // [40]
+    handler::vsp_add,  // [41]
+    handler::vsp_add,  // [42]
+    handler::vsp_add,  // [43]
+    handler::vsp_add,  // [44]
+    handler::vsp_add,  // [45]
+    handler::vsp_add,  // [46]
+    handler::vsp_add,  // [47]
+    handler::vsp_add,  // [48]
+    handler::vsp_add,  // [49]
+    handler::vsp_add,  // [50]
+    handler::vsp_add,  // [51]
+    handler::vsp_add,  // [52]
+    handler::vsp_add,  // [53]
+    handler::vsp_add,  // [54]
+    handler::vsp_add,  // [55]
+    handler::vsp_add,  // [56]
+    handler::vsp_add,  // [57]
+    handler::vsp_add,  // [58]
+    handler::vsp_add,  // [59]
+    handler::vsp_add,  // [60]
+    handler::vsp_add,  // [61]
+    handler::vsp_add,  // [62]
+    handler::vsp_add,  // [63]
+
+    handler::vsp_subtract,  // [64]
+    handler::vsp_subtract,  // [65]
+    handler::vsp_subtract,  // [66]
+    handler::vsp_subtract,  // [67]
+    handler::vsp_subtract,  // [68]
+    handler::vsp_subtract,  // [69]
+    handler::vsp_subtract,  // [70]
+    handler::vsp_subtract,  // [71]
+    handler::vsp_subtract,  // [72]
+    handler::vsp_subtract,  // [73]
+    handler::vsp_subtract,  // [74]
+    handler::vsp_subtract,  // [75]
+    handler::vsp_subtract,  // [76]
+    handler::vsp_subtract,  // [77]
+    handler::vsp_subtract,  // [78]
+    handler::vsp_subtract,  // [79]
+    handler::vsp_subtract,  // [80]
+    handler::vsp_subtract,  // [81]
+    handler::vsp_subtract,  // [82]
+    handler::vsp_subtract,  // [83]
+    handler::vsp_subtract,  // [84]
+    handler::vsp_subtract,  // [85]
+    handler::vsp_subtract,  // [86]
+    handler::vsp_subtract,  // [87]
+    handler::vsp_subtract,  // [88]
+    handler::vsp_subtract,  // [89]
+    handler::vsp_subtract,  // [90]
+    handler::vsp_subtract,  // [91]
+    handler::vsp_subtract,  // [92]
+    handler::vsp_subtract,  // [93]
+    handler::vsp_subtract,  // [94]
+    handler::vsp_subtract,  // [95]
+    handler::vsp_subtract,  // [96]
+    handler::vsp_subtract,  // [97]
+    handler::vsp_subtract,  // [98]
+    handler::vsp_subtract,  // [99]
+    handler::vsp_subtract,  // [100]
+    handler::vsp_subtract,  // [101]
+    handler::vsp_subtract,  // [102]
+    handler::vsp_subtract,  // [103]
+    handler::vsp_subtract,  // [104]
+    handler::vsp_subtract,  // [105]
+    handler::vsp_subtract,  // [106]
+    handler::vsp_subtract,  // [107]
+    handler::vsp_subtract,  // [108]
+    handler::vsp_subtract,  // [109]
+    handler::vsp_subtract,  // [110]
+    handler::vsp_subtract,  // [111]
+    handler::vsp_subtract,  // [112]
+    handler::vsp_subtract,  // [113]
+    handler::vsp_subtract,  // [114]
+    handler::vsp_subtract,  // [115]
+    handler::vsp_subtract,  // [116]
+    handler::vsp_subtract,  // [117]
+    handler::vsp_subtract,  // [118]
+    handler::vsp_subtract,  // [119]
+    handler::vsp_subtract,  // [120]
+    handler::vsp_subtract,  // [121]
+    handler::vsp_subtract,  // [122]
+    handler::vsp_subtract,  // [123]
+    handler::vsp_subtract,  // [124]
+    handler::vsp_subtract,  // [125]
+    handler::vsp_subtract,  // [126]
+    handler::vsp_subtract,  // [127]
 
     // 10000000
-    &&refuse_unwind_or_pop,  // [0b1000'0000 = 128]
+    handler::refuse_unwind_or_pop,  // [0b1000'0000 = 128]
 
     // 1000iiii ...
-    &&pop_under_mask,  // [0b1000'0001 = 129]
-    &&pop_under_mask,  // [0b1000'0010 = 130]
-    &&pop_under_mask,  // [0b1000'0011 = 131]
-    &&pop_under_mask,  // [0b1000'0100 = 132]
-    &&pop_under_mask,  // [0b1000'0101 = 133]
-    &&pop_under_mask,  // [0b1000'0110 = 134]
-    &&pop_under_mask,  // [0b1000'0111 = 135]
-    &&pop_under_mask,  // [0b1000'1000 = 136]
-    &&pop_under_mask,  // [0b1000'1001 = 137]
-    &&pop_under_mask,  // [0b1000'1010 = 138]
-    &&pop_under_mask,  // [0b1000'1011 = 139]
-    &&pop_under_mask,  // [0b1000'1100 = 140]
-    &&pop_under_mask,  // [0b1000'1101 = 141]
-    &&pop_under_mask,  // [0b1000'1110 = 142]
-    &&pop_under_mask,  // [0b1000'1111 = 143] (128 + 15)
+    handler::pop_under_mask,  // [0b1000'0001 = 129]
+    handler::pop_under_mask,  // [0b1000'0010 = 130]
+    handler::pop_under_mask,  // [0b1000'0011 = 131]
+    handler::pop_under_mask,  // [0b1000'0100 = 132]
+    handler::pop_under_mask,  // [0b1000'0101 = 133]
+    handler::pop_under_mask,  // [0b1000'0110 = 134]
+    handler::pop_under_mask,  // [0b1000'0111 = 135]
+    handler::pop_under_mask,  // [0b1000'1000 = 136]
+    handler::pop_under_mask,  // [0b1000'1001 = 137]
+    handler::pop_under_mask,  // [0b1000'1010 = 138]
+    handler::pop_under_mask,  // [0b1000'1011 = 139]
+    handler::pop_under_mask,  // [0b1000'1100 = 140]
+    handler::pop_under_mask,  // [0b1000'1101 = 141]
+    handler::pop_under_mask,  // [0b1000'1110 = 142]
+    handler::pop_under_mask,  // [0b1000'1111 = 143] (128 + 15)
 
     // 1001nnnn
     // NOTE: Consider split up assignments to make them faster. We can remove
@@ -1055,94 +1096,94 @@ void unwind_frame(instructions_t const& p_instructions, cortex_m_cpu& p_cpu)
     // should be very rare and typically never used in almost any code so making
     // this faster is not a priority. Only do this if there is a client need for
     // such a feature.
-    &&assign_to_vsp_to_reg_nnnn,  // [0b1001'0000 = 144]
-    &&assign_to_vsp_to_reg_nnnn,  // [0b1001'0001 = 145]
-    &&assign_to_vsp_to_reg_nnnn,  // [0b1001'0010 = 146]
-    &&assign_to_vsp_to_reg_nnnn,  // [0b1001'0011 = 147]
-    &&assign_to_vsp_to_reg_nnnn,  // [0b1001'0100 = 148]
-    &&assign_to_vsp_to_reg_nnnn,  // [0b1001'0101 = 149]
-    &&assign_to_vsp_to_reg_nnnn,  // [0b1001'0110 = 150]
-    &&assign_to_vsp_to_reg_nnnn,  // [0b1001'0111 = 151]
-    &&assign_to_vsp_to_reg_nnnn,  // [0b1001'1000 = 152]
-    &&assign_to_vsp_to_reg_nnnn,  // [0b1001'1001 = 153]
-    &&assign_to_vsp_to_reg_nnnn,  // [0b1001'1010 = 154]
-    &&assign_to_vsp_to_reg_nnnn,  // [0b1001'1011 = 155]
-    &&assign_to_vsp_to_reg_nnnn,  // [0b1001'1100 = 156]
+    handler::assign_to_vsp_to_reg_nnnn,  // [0b1001'0000 = 144]
+    handler::assign_to_vsp_to_reg_nnnn,  // [0b1001'0001 = 145]
+    handler::assign_to_vsp_to_reg_nnnn,  // [0b1001'0010 = 146]
+    handler::assign_to_vsp_to_reg_nnnn,  // [0b1001'0011 = 147]
+    handler::assign_to_vsp_to_reg_nnnn,  // [0b1001'0100 = 148]
+    handler::assign_to_vsp_to_reg_nnnn,  // [0b1001'0101 = 149]
+    handler::assign_to_vsp_to_reg_nnnn,  // [0b1001'0110 = 150]
+    handler::assign_to_vsp_to_reg_nnnn,  // [0b1001'0111 = 151]
+    handler::assign_to_vsp_to_reg_nnnn,  // [0b1001'1000 = 152]
+    handler::assign_to_vsp_to_reg_nnnn,  // [0b1001'1001 = 153]
+    handler::assign_to_vsp_to_reg_nnnn,  // [0b1001'1010 = 154]
+    handler::assign_to_vsp_to_reg_nnnn,  // [0b1001'1011 = 155]
+    handler::assign_to_vsp_to_reg_nnnn,  // [0b1001'1100 = 156]
     // Reserved as prefix for Arm register to register moves
-    &&reserved_or_spare_thus_terminate,  // [0b1001'1101 = 157]
+    handler::reserved_or_spare_thus_terminate,  // [0b1001'1101 = 157]
     // Reserved as prefix for Intel Wireless MMX register to register moves
-    &&assign_to_vsp_to_reg_nnnn,         // [0b1001'1110 = 158]
-    &&reserved_or_spare_thus_terminate,  // [0b1001'1111 = 159 reg 15
-                                         // reserved]
+    handler::assign_to_vsp_to_reg_nnnn,         // [0b1001'1110 = 158]
+    handler::reserved_or_spare_thus_terminate,  // [0b1001'1111 = 159 reg 15
+                                                // reserved]
 
     // 10100nnn
-    &&pop_off_stack_r4_to_r4,   // 0b10100'000 [160]
-    &&pop_off_stack_r4_to_r5,   // 0b10100'001 [161]
-    &&pop_off_stack_r4_to_r6,   // 0b10100'010 [162]
-    &&pop_off_stack_r4_to_r7,   // 0b10100'011 [163]
-    &&pop_off_stack_r4_to_r8,   // 0b10100'100 [164]
-    &&pop_off_stack_r4_to_r9,   // 0b10100'101 [165]
-    &&pop_off_stack_r4_to_r10,  // 0b10100'110 [166]
-    &&pop_off_stack_r4_to_r11,  // 0b10100'111 [167]
+    handler::pop_off_stack_r4_to_r4,   // 0b10100'000 [160]
+    handler::pop_off_stack_r4_to_r5,   // 0b10100'001 [161]
+    handler::pop_off_stack_r4_to_r6,   // 0b10100'010 [162]
+    handler::pop_off_stack_r4_to_r7,   // 0b10100'011 [163]
+    handler::pop_off_stack_r4_to_r8,   // 0b10100'100 [164]
+    handler::pop_off_stack_r4_to_r9,   // 0b10100'101 [165]
+    handler::pop_off_stack_r4_to_r10,  // 0b10100'110 [166]
+    handler::pop_off_stack_r4_to_r11,  // 0b10100'111 [167]
 
     // 10101nnn
-    &&pop_off_stack_r4_to_r4_and_lr,   // 0b10101'000 [168]
-    &&pop_off_stack_r4_to_r5_and_lr,   // 0b10101'001 [169]
-    &&pop_off_stack_r4_to_r6_and_lr,   // 0b10101'010 [170]
-    &&pop_off_stack_r4_to_r7_and_lr,   // 0b10101'011 [171]
-    &&pop_off_stack_r4_to_r8_and_lr,   // 0b10101'100 [172]
-    &&pop_off_stack_r4_to_r9_and_lr,   // 0b10101'101 [173]
-    &&pop_off_stack_r4_to_r10_and_lr,  // 0b10101'110 [174]
-    &&pop_off_stack_r4_to_r11_and_lr,  // 0b10101'111 [175]
+    handler::pop_off_stack_r4_to_r4_and_lr,   // 0b10101'000 [168]
+    handler::pop_off_stack_r4_to_r5_and_lr,   // 0b10101'001 [169]
+    handler::pop_off_stack_r4_to_r6_and_lr,   // 0b10101'010 [170]
+    handler::pop_off_stack_r4_to_r7_and_lr,   // 0b10101'011 [171]
+    handler::pop_off_stack_r4_to_r8_and_lr,   // 0b10101'100 [172]
+    handler::pop_off_stack_r4_to_r9_and_lr,   // 0b10101'101 [173]
+    handler::pop_off_stack_r4_to_r10_and_lr,  // 0b10101'110 [174]
+    handler::pop_off_stack_r4_to_r11_and_lr,  // 0b10101'111 [175]
 
     // Finish (0xB0)
-    &&finish_unwind,  // 10110000 [176]
+    handler::finish_unwind,  // 10110000 [176]
 
     // Spare (refuse unwind)
-    &&pop_integer_registers_under_mask_r3_r2_r1_r0,  // 10110001 [177]
+    handler::pop_integer_registers_under_mask_r3_r2_r1_r0,  // 10110001 [177]
 
     // Subtract VSP using uleb128
-    &&subtract_vsp_using_uleb128,  // 10110010 [178]
+    handler::subtract_vsp_using_uleb128,  // 10110010 [178]
 
 #if defined(__ARM_FP)
     // Pop VFP double-precision registers
-    &&pop_vfp_registers_saved_by_fstmfdx,  // 10110011 [179]
+    handler::pop_vfp_registers_saved_by_fstmfdx,  // 10110011 [179]
 #else
-    &&reserved_or_spare_thus_terminate,  // 10110011 [179]
+    handler::reserved_or_spare_thus_terminate,  // 10110011 [179]
 #endif
 
     // Pop Return Address Authentication Code pseudo-register. The code is one
     // word, and the runtime doesn't authenticate return addresses, so this
     // skips the word, the same as `vsp = vsp + 4`.
-    &&skip_authentication_code,  // 10110100 [180]
+    handler::skip_authentication_code,  // 10110100 [180]
 
     // Use current vsp as modifier in Return Address Authentication. The
     // runtime doesn't authenticate return addresses, so nothing to do.
-    &&use_vsp_as_authentication_modifier,  // 10110101 [181]
+    handler::use_vsp_as_authentication_modifier,  // 10110101 [181]
 
     // Spare (was Pop FPA) 1011011n
-    &&reserved_or_spare_thus_terminate,  // 10110110 [182]
-    &&reserved_or_spare_thus_terminate,  // 10110111 [183]
+    handler::reserved_or_spare_thus_terminate,  // 10110110 [182]
+    handler::reserved_or_spare_thus_terminate,  // 10110111 [183]
 
 #if defined(__ARM_FP)
     // Pop VFP double-precision registers D[8]-D[8+nnn] saved 10111nnn
-    &&pop_vfp_d8_and_up_saved_by_fstmfdx,  // 10111'000 [184]
-    &&pop_vfp_d8_and_up_saved_by_fstmfdx,  // 10111'001 [185]
-    &&pop_vfp_d8_and_up_saved_by_fstmfdx,  // 10111'010 [186]
-    &&pop_vfp_d8_and_up_saved_by_fstmfdx,  // 10111'011 [187]
-    &&pop_vfp_d8_and_up_saved_by_fstmfdx,  // 10111'100 [188]
-    &&pop_vfp_d8_and_up_saved_by_fstmfdx,  // 10111'101 [189]
-    &&pop_vfp_d8_and_up_saved_by_fstmfdx,  // 10111'110 [190]
-    &&pop_vfp_d8_and_up_saved_by_fstmfdx,  // 10111'111 [191]
+    handler::pop_vfp_d8_and_up_saved_by_fstmfdx,  // 10111'000 [184]
+    handler::pop_vfp_d8_and_up_saved_by_fstmfdx,  // 10111'001 [185]
+    handler::pop_vfp_d8_and_up_saved_by_fstmfdx,  // 10111'010 [186]
+    handler::pop_vfp_d8_and_up_saved_by_fstmfdx,  // 10111'011 [187]
+    handler::pop_vfp_d8_and_up_saved_by_fstmfdx,  // 10111'100 [188]
+    handler::pop_vfp_d8_and_up_saved_by_fstmfdx,  // 10111'101 [189]
+    handler::pop_vfp_d8_and_up_saved_by_fstmfdx,  // 10111'110 [190]
+    handler::pop_vfp_d8_and_up_saved_by_fstmfdx,  // 10111'111 [191]
 #else
-    &&reserved_or_spare_thus_terminate,  // 10111'000 [184]
-    &&reserved_or_spare_thus_terminate,  // 10111'001 [185]
-    &&reserved_or_spare_thus_terminate,  // 10111'010 [186]
-    &&reserved_or_spare_thus_terminate,  // 10111'011 [187]
-    &&reserved_or_spare_thus_terminate,  // 10111'100 [188]
-    &&reserved_or_spare_thus_terminate,  // 10111'101 [189]
-    &&reserved_or_spare_thus_terminate,  // 10111'110 [190]
-    &&reserved_or_spare_thus_terminate,  // 10111'111 [191]
+    handler::reserved_or_spare_thus_terminate,  // 10111'000 [184]
+    handler::reserved_or_spare_thus_terminate,  // 10111'001 [185]
+    handler::reserved_or_spare_thus_terminate,  // 10111'010 [186]
+    handler::reserved_or_spare_thus_terminate,  // 10111'011 [187]
+    handler::reserved_or_spare_thus_terminate,  // 10111'100 [188]
+    handler::reserved_or_spare_thus_terminate,  // 10111'101 [189]
+    handler::reserved_or_spare_thus_terminate,  // 10111'110 [190]
+    handler::reserved_or_spare_thus_terminate,  // 10111'111 [191]
 #endif
 
     // Intel Wireless MMX pop wR[10]-wR[10+nnn] 11000nnn
@@ -1150,108 +1191,146 @@ void unwind_frame(instructions_t const& p_instructions, cortex_m_cpu& p_cpu)
     // using the Intel MMX registers. We will only consider adding support for
     // this if a user/client/developer specifically requests it and has a dire
     // need for it.
-    &&reserved_or_spare_thus_terminate,  // 11000'000 [192]
-    &&reserved_or_spare_thus_terminate,  // 11000'001 [193]
-    &&reserved_or_spare_thus_terminate,  // 11000'010 [194]
-    &&reserved_or_spare_thus_terminate,  // 11000'011 [195]
-    &&reserved_or_spare_thus_terminate,  // 11000'100 [196]
-    &&reserved_or_spare_thus_terminate,  // 11000'101 [197]
+    handler::reserved_or_spare_thus_terminate,  // 11000'000 [192]
+    handler::reserved_or_spare_thus_terminate,  // 11000'001 [193]
+    handler::reserved_or_spare_thus_terminate,  // 11000'010 [194]
+    handler::reserved_or_spare_thus_terminate,  // 11000'011 [195]
+    handler::reserved_or_spare_thus_terminate,  // 11000'100 [196]
+    handler::reserved_or_spare_thus_terminate,  // 11000'101 [197]
 
     // Intel Wireless MMX pop wR[ssss]-wR[ssss+cccc]
     // See NOTE in above section...
-    &&reserved_or_spare_thus_terminate,  // 11000'110 [198]
+    handler::reserved_or_spare_thus_terminate,  // 11000'110 [198]
 
     // Spare (11000111)
-    &&reserved_or_spare_thus_terminate,  // 11000'111 [199]
+    handler::reserved_or_spare_thus_terminate,  // 11000'111 [199]
 
 #if defined(__ARM_FP)
     // Pop VFP double precision registers D[ssss]-D[ssss+cccc] saved (as if) by
     // VPUSH (11001000)
-    &&pop_vfp_d16_and_up_saved_by_vpush,  // 11001000 [200]
+    handler::pop_vfp_d16_and_up_saved_by_vpush,  // 11001000 [200]
 #else
-    &&reserved_or_spare_thus_terminate,  // 11001000 [200]
+    handler::reserved_or_spare_thus_terminate,  // 11001000 [200]
 #endif
 
 #if defined(__ARM_FP)
     // Pop VFP double precision registers D[ssss]-D[ssss+cccc] saved (as if) by
     // VPUSH (11001001)
-    &&pop_vfp_registers_saved_by_vpush,  // 11001001 [201]
+    handler::pop_vfp_registers_saved_by_vpush,  // 11001001 [201]
 #else
-    &&reserved_or_spare_thus_terminate,  // 11001001 [201]
+    handler::reserved_or_spare_thus_terminate,  // 11001001 [201]
 #endif
 
     // Spare (yyy != 000, 001) 11001yyy
-    &&reserved_or_spare_thus_terminate,  // 11001'010 [202]
-    &&reserved_or_spare_thus_terminate,  // 11001'011 [203]
-    &&reserved_or_spare_thus_terminate,  // 11001'100 [204]
-    &&reserved_or_spare_thus_terminate,  // 11001'101 [205]
-    &&reserved_or_spare_thus_terminate,  // 11001'110 [206]
-    &&reserved_or_spare_thus_terminate,  // 11001'111 [207]
+    handler::reserved_or_spare_thus_terminate,  // 11001'010 [202]
+    handler::reserved_or_spare_thus_terminate,  // 11001'011 [203]
+    handler::reserved_or_spare_thus_terminate,  // 11001'100 [204]
+    handler::reserved_or_spare_thus_terminate,  // 11001'101 [205]
+    handler::reserved_or_spare_thus_terminate,  // 11001'110 [206]
+    handler::reserved_or_spare_thus_terminate,  // 11001'111 [207]
 
 #if defined(__ARM_FP)
     // Pop VFP double-precision registers D[8]-D[8+nnn] saved by VPUSH 11010nnn
-    &&pop_vfp_d8_and_up_saved_by_vpush,  // 11010'000 [208]
-    &&pop_vfp_d8_and_up_saved_by_vpush,  // 11010'001 [209]
-    &&pop_vfp_d8_and_up_saved_by_vpush,  // 11010'010 [210]
-    &&pop_vfp_d8_and_up_saved_by_vpush,  // 11010'011 [211]
-    &&pop_vfp_d8_and_up_saved_by_vpush,  // 11010'100 [212]
-    &&pop_vfp_d8_and_up_saved_by_vpush,  // 11010'101 [213]
-    &&pop_vfp_d8_and_up_saved_by_vpush,  // 11010'110 [214]
-    &&pop_vfp_d8_and_up_saved_by_vpush,  // 11010'111 [215]
+    handler::pop_vfp_d8_and_up_saved_by_vpush,  // 11010'000 [208]
+    handler::pop_vfp_d8_and_up_saved_by_vpush,  // 11010'001 [209]
+    handler::pop_vfp_d8_and_up_saved_by_vpush,  // 11010'010 [210]
+    handler::pop_vfp_d8_and_up_saved_by_vpush,  // 11010'011 [211]
+    handler::pop_vfp_d8_and_up_saved_by_vpush,  // 11010'100 [212]
+    handler::pop_vfp_d8_and_up_saved_by_vpush,  // 11010'101 [213]
+    handler::pop_vfp_d8_and_up_saved_by_vpush,  // 11010'110 [214]
+    handler::pop_vfp_d8_and_up_saved_by_vpush,  // 11010'111 [215]
 #else
-    &&reserved_or_spare_thus_terminate,  // 11010'000 [208]
-    &&reserved_or_spare_thus_terminate,  // 11010'001 [209]
-    &&reserved_or_spare_thus_terminate,  // 11010'010 [210]
-    &&reserved_or_spare_thus_terminate,  // 11010'011 [211]
-    &&reserved_or_spare_thus_terminate,  // 11010'100 [212]
-    &&reserved_or_spare_thus_terminate,  // 11010'101 [213]
-    &&reserved_or_spare_thus_terminate,  // 11010'110 [214]
-    &&reserved_or_spare_thus_terminate,  // 11010'111 [215]
+    handler::reserved_or_spare_thus_terminate,  // 11010'000 [208]
+    handler::reserved_or_spare_thus_terminate,  // 11010'001 [209]
+    handler::reserved_or_spare_thus_terminate,  // 11010'010 [210]
+    handler::reserved_or_spare_thus_terminate,  // 11010'011 [211]
+    handler::reserved_or_spare_thus_terminate,  // 11010'100 [212]
+    handler::reserved_or_spare_thus_terminate,  // 11010'101 [213]
+    handler::reserved_or_spare_thus_terminate,  // 11010'110 [214]
+    handler::reserved_or_spare_thus_terminate,  // 11010'111 [215]
 #endif
 
     // Spare (xxx != 000, 001, 010) 11xxxyyy
 
-    &&reserved_or_spare_thus_terminate,  // 11011'000 [216]
-    &&reserved_or_spare_thus_terminate,  // 11011'001 []
-    &&reserved_or_spare_thus_terminate,  // 11011'010 []
-    &&reserved_or_spare_thus_terminate,  // 11011'011 []
-    &&reserved_or_spare_thus_terminate,  // 11011'100 []
-    &&reserved_or_spare_thus_terminate,  // 11011'101 []
-    &&reserved_or_spare_thus_terminate,  // 11011'110 []
-    &&reserved_or_spare_thus_terminate,  // 11011'111 []
-    &&reserved_or_spare_thus_terminate,  // 11011'000 []
-    &&reserved_or_spare_thus_terminate,  // 11011'001 []
-    &&reserved_or_spare_thus_terminate,  // 11011'010 []
-    &&reserved_or_spare_thus_terminate,  // 11011'011 []
-    &&reserved_or_spare_thus_terminate,  // 11011'100 []
-    &&reserved_or_spare_thus_terminate,  // 11011'101 []
-    &&reserved_or_spare_thus_terminate,  // 11011'110 []
-    &&reserved_or_spare_thus_terminate,  // 11011'111 [231]
-    &&reserved_or_spare_thus_terminate,  // 11011'000 []
-    &&reserved_or_spare_thus_terminate,  // 11011'001 []
-    &&reserved_or_spare_thus_terminate,  // 11011'010 []
-    &&reserved_or_spare_thus_terminate,  // 11011'011 []
-    &&reserved_or_spare_thus_terminate,  // 11011'100 []
-    &&reserved_or_spare_thus_terminate,  // 11011'101 []
-    &&reserved_or_spare_thus_terminate,  // 11011'110 []
-    &&reserved_or_spare_thus_terminate,  // 11011'111 []
-    &&reserved_or_spare_thus_terminate,  // 11011'000 []
-    &&reserved_or_spare_thus_terminate,  // 11011'001 []
-    &&reserved_or_spare_thus_terminate,  // 11011'010 []
-    &&reserved_or_spare_thus_terminate,  // 11011'011 []
-    &&reserved_or_spare_thus_terminate,  // 11011'100 []
-    &&reserved_or_spare_thus_terminate,  // 11011'101 []
-    &&reserved_or_spare_thus_terminate,  // 11011'110 []
-    &&reserved_or_spare_thus_terminate,  // 11011'111 [247]
+    handler::reserved_or_spare_thus_terminate,  // 11011'000 [216]
+    handler::reserved_or_spare_thus_terminate,  // 11011'001 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'010 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'011 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'100 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'101 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'110 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'111 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'000 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'001 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'010 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'011 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'100 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'101 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'110 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'111 [231]
+    handler::reserved_or_spare_thus_terminate,  // 11011'000 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'001 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'010 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'011 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'100 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'101 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'110 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'111 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'000 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'001 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'010 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'011 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'100 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'101 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'110 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'111 [247]
 
-    &&reserved_or_spare_thus_terminate,  // 11011'000 [248]
-    &&reserved_or_spare_thus_terminate,  // 11011'001 []
-    &&reserved_or_spare_thus_terminate,  // 11011'010 []
-    &&reserved_or_spare_thus_terminate,  // 11011'011 []
-    &&reserved_or_spare_thus_terminate,  // 11011'100 []
-    &&reserved_or_spare_thus_terminate,  // 11011'101 []
-    &&reserved_or_spare_thus_terminate,  // 11011'110 []
-    &&reserved_or_spare_thus_terminate,  // 11111'111 [255]
+    handler::reserved_or_spare_thus_terminate,  // 11011'000 [248]
+    handler::reserved_or_spare_thus_terminate,  // 11011'001 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'010 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'011 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'100 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'101 []
+    handler::reserved_or_spare_thus_terminate,  // 11011'110 []
+    handler::reserved_or_spare_thus_terminate,  // 11111'111 [255]
+  };
+
+  // Where each handler's code starts, in the order of `handler`
+  static constexpr std::array handler_label{
+    &&vsp_add,
+    &&vsp_subtract,
+    &&refuse_unwind_or_pop,
+    &&pop_under_mask,
+    &&assign_to_vsp_to_reg_nnnn,
+    &&reserved_or_spare_thus_terminate,
+    &&pop_off_stack_r4_to_r4,
+    &&pop_off_stack_r4_to_r5,
+    &&pop_off_stack_r4_to_r6,
+    &&pop_off_stack_r4_to_r7,
+    &&pop_off_stack_r4_to_r8,
+    &&pop_off_stack_r4_to_r9,
+    &&pop_off_stack_r4_to_r10,
+    &&pop_off_stack_r4_to_r11,
+    &&pop_off_stack_r4_to_r4_and_lr,
+    &&pop_off_stack_r4_to_r5_and_lr,
+    &&pop_off_stack_r4_to_r6_and_lr,
+    &&pop_off_stack_r4_to_r7_and_lr,
+    &&pop_off_stack_r4_to_r8_and_lr,
+    &&pop_off_stack_r4_to_r9_and_lr,
+    &&pop_off_stack_r4_to_r10_and_lr,
+    &&pop_off_stack_r4_to_r11_and_lr,
+    &&finish_unwind,
+    &&pop_integer_registers_under_mask_r3_r2_r1_r0,
+    &&subtract_vsp_using_uleb128,
+    &&skip_authentication_code,
+    &&use_vsp_as_authentication_modifier,
+#if defined(__ARM_FP)
+    &&pop_vfp_registers_saved_by_fstmfdx,
+    &&pop_vfp_d8_and_up_saved_by_fstmfdx,
+    &&pop_vfp_d16_and_up_saved_by_vpush,
+    &&pop_vfp_registers_saved_by_vpush,
+    &&pop_vfp_d8_and_up_saved_by_vpush,
+#endif
   };
 #if defined(__clang__)
 #pragma clang diagnostic pop
@@ -1263,7 +1342,9 @@ void unwind_frame(instructions_t const& p_instructions, cortex_m_cpu& p_cpu)
   auto const* sp_ptr = *p_cpu.sp;
 
   while (true) {
-    auto const* instruction_handler = jump_table[*instruction_ptr];
+    auto const handler_index =
+      static_cast<std::uint8_t>(opcode_handler[*instruction_ptr]);
+    auto const* instruction_handler = handler_label[handler_index];
     instruction_ptr++;
 #if defined(__clang__)
 #pragma clang diagnostic push
