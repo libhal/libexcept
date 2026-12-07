@@ -2377,7 +2377,10 @@ extern "C"
     }
     header.handler_count++;
     control_block.cache.state(except::runtime_state::handled_state);
-    return except::object_of(header);
+    // The handler gets the base class it catches, which can start partway
+    // into the thrown object.
+    return static_cast<std::byte*>(except::object_of(header)) +
+           control_block.choosen_type_offset;
   }
 
   // NOLINTNEXTLINE(readability-identifier-naming)

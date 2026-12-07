@@ -12,12 +12,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Tests which handler catches a class exception: a class with no bases, single
-// inheritance, and a private base. Each test checks that the right handler ran
-// with the right value, and that handlers for unrelated types are skipped.
-// Nothing here throws or catches a non-class type: the C++ ABI library
-// defines their type_info objects next to its dynamic_cast code, so one would
-// link that code, which libexcept_vtables_test() checks is absent.
+// Tests which handler catches an exception, for each kind of class type_info:
+// a class with no bases, single inheritance, multiple inheritance, and
+// virtual inheritance, plus a hierarchy that fills the runtime's list of
+// types. Each test checks that the right handler ran and that
+// it got the right sub-object, and that handlers for unrelated types and
+// private bases are skipped. Nothing here throws or catches a non-class type:
+// the C++ ABI library defines their type_info objects next to its
+// dynamic_cast code, so one would link that code, which
+// libexcept_vtables_test() checks is absent.
 //
 // The runtime runs on a Cortex-M only, so these tests run under QEMU. See
 // tests/cortex_m/startup.cpp.
@@ -75,11 +78,62 @@ struct leaf_error : middle_error
   int leaf_value;
 };
 
-// A base for private_error.
+// Multiple inheritance. right_part sits after left_part in both_error, so
+// catching it must adjust the pointer.
 struct left_part
 {
   int left_value;
 };
+struct right_part
+{
+  int right_value;
+};
+struct both_error
+  : left_part
+  , right_part
+{
+  int both_value;
+};
+
+// Virtual inheritance: shared_part is one sub-object reached through both
+// sides of the diamond.
+struct shared_part
+{
+  int shared_value;
+};
+struct side_a : virtual shared_part
+{
+  int a_value;
+};
+struct side_b : virtual shared_part
+{
+  int b_value;
+};
+struct diamond_error
+  : side_a
+  , side_b
+{
+  int diamond_value;
+};
+
+// Seven classes in a chain. Throwing the last fills all 8 entries of the
+// runtime's type list: catch (...), the thrown type, and its 6 bases.
+struct level_0
+{
+  int value;
+};
+struct level_1 : level_0
+{};
+struct level_2 : level_1
+{};
+struct level_3 : level_2
+{};
+struct level_4 : level_3
+{};
+struct level_5 : level_4
+{};
+struct level_6 : level_5
+{};
 
 // A private base must not catch.
 struct private_error : private left_part
@@ -106,6 +160,32 @@ struct private_error : private left_part
   error.base_value = 3;
   error.middle_value = 4;
   error.leaf_value = 5;
+  throw error;
+}
+
+[[gnu::noinline]] void throw_both()
+{
+  both_error error{};
+  error.left_value = 6;
+  error.right_value = 7;
+  error.both_value = 8;
+  throw error;
+}
+
+[[gnu::noinline]] void throw_diamond()
+{
+  diamond_error error{};
+  error.shared_value = 9;
+  error.a_value = 10;
+  error.b_value = 11;
+  error.diamond_value = 12;
+  throw error;
+}
+
+[[gnu::noinline]] void throw_level_6()
+{
+  level_6 error{};
+  error.value = 15;
   throw error;
 }
 
@@ -165,6 +245,57 @@ void single_inheritance_test()
   }
 }
 
+void multiple_inheritance_test()
+{
+  try {
+    throw_both();
+  } catch (right_part const& p_error) {
+    if (p_error.right_value != 7) {
+      fail("multiple_inheritance_right", "caught the wrong sub-object");
+    }
+  }
+
+  try {
+    throw_both();
+  } catch (left_part const& p_error) {
+    if (p_error.left_value != 6) {
+      fail("multiple_inheritance_left", "caught the wrong sub-object");
+    }
+  }
+}
+
+void virtual_inheritance_test()
+{
+  try {
+    throw_diamond();
+  } catch (shared_part const& p_error) {
+    if (p_error.shared_value != 9) {
+      fail("virtual_inheritance_shared", "caught the wrong sub-object");
+    }
+  }
+
+  try {
+    throw_diamond();
+  } catch (side_b const& p_error) {
+    if (p_error.b_value != 11) {
+      fail("virtual_inheritance_side_b", "caught the wrong sub-object");
+    }
+  }
+}
+
+void full_type_list_test()
+{
+  try {
+    throw_level_6();
+  } catch (level_0 const& p_error) {
+    if (p_error.value != 15) {
+      fail("full_type_list", "caught the wrong value");
+    }
+    return;
+  }
+  fail("full_type_list", "nothing caught it");
+}
+
 void private_base_test()
 {
   try {
@@ -193,6 +324,9 @@ int main()
   class_type_test();
   unrelated_type_test();
   single_inheritance_test();
+  multiple_inheritance_test();
+  virtual_inheritance_test();
+  full_type_list_test();
   private_base_test();
   libexcept_vtables_test();
 

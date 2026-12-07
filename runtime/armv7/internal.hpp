@@ -478,7 +478,7 @@ struct flattened_hierarchy
 
   constexpr void push_back(base_class_type_info const& p_info)
   {
-    if (m_size > max_count) {
+    if (m_size >= max_count) {
       std::terminate();
     }
     bases[m_size++] = p_info;
@@ -549,8 +549,12 @@ struct exception_control_block
 {
   /// Registers of the frame being unwound
   cortex_m_cpu cpu{};
-  /// Types a handler can catch the owner as
-  flattened_hierarchy<4> type_info{};
+  /// Types a handler can catch the owner as: catch (...), the thrown type, and
+  /// its public bases. A virtual base reached by two paths takes two entries.
+  /// A hierarchy with more entries than this calls std::terminate().
+  flattened_hierarchy<8> type_info{};
+  /// Where the base class the handler catches starts, in bytes from the start
+  /// of the thrown object
   std::size_t choosen_type_offset = 0;
   exception_cache cache{};
   /// The exception that cpu, type_info and cache describe. When a cleanup
