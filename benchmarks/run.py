@@ -33,7 +33,7 @@ from pyocd.core.helpers import ConnectHelper
 from pyocd.flash.file_programmer import FileProgrammer
 
 DONE_VALUE = 0xB0BA_CAFE
-RESULT_SIZE = 24
+RESULT_SIZE = 28
 
 
 def symbol_addresses(path: Path) -> dict[str, int]:
@@ -70,15 +70,16 @@ def run_image(session, path: Path, timeout: float) -> tuple[int, list[dict]]:
         addresses["libexcept_benchmark_results"], count * RESULT_SIZE))
     results = []
     for index in range(count):
-        name, depth, arrived, low, high, total = struct.unpack_from(
-            "<6I", raw, index * RESULT_SIZE)
+        name, depth, success, correct, low, high, total = struct.unpack_from(
+            "<7I", raw, index * RESULT_SIZE)
         results.append({
             "name": read_string(target, name),
             "depth": depth,
-            "arrived": arrived,
+            "path": "success" if success else "error",
+            "correct": correct,
             "min": low,
             "max": high,
-            "mean": total / arrived if arrived else 0,
+            "mean": total / correct if correct else 0,
         })
     return clock_mhz, results
 
@@ -102,19 +103,32 @@ def main():
             clock_mhz, results = run_image(session, image, args.timeout)
             columns.append((f"{image.name} ({clock_mhz} MHz)", results))
 
-    header = ["Error path", "Frames"] + [title for title, _ in columns]
+    # One row per case, in the order the images ran them. An image without
+    # the case leaves its cell empty.
+    rows = {}
+    for _, results in columns:
+        for result in results:
+            rows.setdefault(
+                (result["path"], result["name"], result["depth"]), None)
+    header = ["Path", "Case", "Frames"] + [title for title, _ in columns]
     print("| " + " | ".join(header) + " |")
-    print("| --- | ---: |" + " ---: |" * len(columns))
-    for row, first in enumerate(columns[0][1]):
-        cells = [first["name"], str(first["depth"])]
-        for _, results in columns:
-            result = results[row]
-            if result["arrived"] == 0:
-                cells.append("failed")
-            else:
-                cells.append(f"{result[args.stat]:,.0f}")
-        print("| " + " | ".join(cells) + " |")
-
+    print("| --- | --- | ---: |" + " ---: |" * len(columns))
+    for path in ("error", "success"):
+        for row_path, name, depth in rows:
+            if row_path != path:
+                continue
+            cells = [path, name, str(depth)]
+            for _, results in columns:
+                match = [r for r in results if (r["path"], r["name"],
+                                                r["depth"]) == (path, name,
+                                                                depth)]
+                if not match:
+                    cells.append("")
+                elif match[0]["correct"] == 0:
+                    cells.append("failed")
+                else:
+                    cells.append(f"{match[0][args.stat]:,.0f}")
+            print("| " + " | ".join(cells) + " |")
 
 if __name__ == "__main__":
     main()

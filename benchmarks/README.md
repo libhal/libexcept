@@ -1,141 +1,186 @@
 # Error path benchmark
 
-`error_paths.cpp` times how long an error takes to reach a caller 1, 3, 5,
-10, 25 and 50 frames up:
+Times how long an error takes to reach a caller 1, 3, 5, 10, 25 and 50
+frames up, and how long the same frames take when nothing fails.
 
-- **`throw`:** a C++ exception through frames with no destructors and no
-  try blocks.
-- **`throw`, a destructor in every frame:** each frame runs a destructor on
-  the way.
-- **`throw`, a try/catch in every frame:** each frame has a try block whose
-  catch takes a type that nothing throws, so the runtime checks every
+## Cases
+
+`exceptions.cpp` throws from the bottom frame and catches at the top:
+
+- **`throw`:** frames with no destructors and no try blocks.
+- **`throw + destructor`:** a destructor in every frame.
+- **`throw + try/catch`:** a try block in every frame but the bottom one,
+  whose catch takes a type that nothing throws, so the runtime checks every
   handler.
-- **`std::expected<int, E>`:** each frame checks the result and returns the
-  error to its caller. `E` is `error_code` (a trivial struct), an empty
-  `std::string`, or `two_strings` (a struct of two empty strings). Empty
-  strings never allocate, so the cost is moving and destroying them.
-- **`std::optional<int>`:** each frame checks for and returns `std::nullopt`.
 
-Every frame is its own function that isn't inlined. It keeps a few locals on
-the stack and uses them after its call returns, so no call becomes a tail
-call. The DWT cycle counter times each case 64 times, from the call to the
-catch or the check of the result. The tables give the minimum, in cycles.
-The runs barely vary: the mean is within a few cycles of the minimum.
+`return_values.cpp` returns the error from the bottom frame. Every frame
+checks the result and passes the error up:
+
+- **`std::expected<int, E>`:** `E` is `error_code` (a trivial struct), an
+  empty `std::string`, or `two_strings` (a struct of two empty strings).
+  Empty strings never allocate, so they only cost making, moving and
+  destroying them.
+- **`std::optional<int>`:** frames return `std::nullopt`.
+- **`+ destructor`:** the same with a destructor in every frame, as in
+  `throw + destructor`.
+
+## How it measures
+
+- **Frames:** every frame is a separate function that isn't inlined. It keeps
+  locals on the stack and reads one after its call returns, so no call becomes
+  a tail call.
+- **Paths:** a volatile input decides whether the bottom frame fails, so the
+  same functions run on both paths and the compiler can't tell which.
+- **Timing:** the DWT cycle counter times each case 64 times, from the call
+  to the catch or the check of the result. The tables give the minimum, in
+  cycles. The mean is within a few cycles of it.
+- **Images:** each runtime gets an image of the exception cases. A separate
+  image holds the return value cases, built with `-fno-exceptions` like code
+  that doesn't use exceptions. Each image comes at 8 MHz and at 72 MHz.
+
+| Image | Holds |
+| --- | --- |
+| `benchmark_toolchain_*` | exception cases, libc++abi + libunwind |
+| `benchmark_libexcept_*` | exception cases, libexcept |
+| `benchmark_nearpoint_*` | exception cases, libexcept linked with `libexcept_nearpoint()`, when the CMake function exists |
+| `benchmark_return_values_*` | return value cases |
 
 ## Running it
 
-Building libexcept for a Cortex-M3 builds the images, and QEMU runs the 8 MHz
-ones to check that every error arrives:
+Building libexcept for a Cortex-M3 builds the images. QEMU runs the 8 MHz
+images and checks that every run ends the way its path should:
 
 ```bash
 conan build . -pr:h hal/tc/llvm-23 -pr:h hal/mcu/stm32f103c8
 ```
 
-Each runtime gets an 8 MHz image and a 72 MHz image:
-
-- **`benchmark_toolchain_*`:** the toolchain's runtime, libc++abi and
-  libunwind.
-- **`benchmark_libexcept_*`:** libexcept.
-- **`benchmark_nearpoint_*`:** libexcept linked with `libexcept_nearpoint()`,
-  when the CMake function exists.
-
 `run.py` flashes images to an STM32F103 through a pyOCD debug probe and prints
-a table, with one column per image:
+a table, with one column per image. `--stat mean` or `--stat max` prints
+another statistic, and `--probe` picks a probe by its unique ID.
 
 ```bash
 python3 benchmarks/run.py build/MinSizeRel/benchmarks/benchmark_*_72mhz
 ```
 
-`--stat mean` or `--stat max` prints another statistic, and `--probe` picks a
-probe by its unique ID.
+`code_size.py` prints the flash each chain of 50 frames takes:
+
+```bash
+python3 benchmarks/code_size.py build/MinSizeRel/benchmarks/benchmark_*_8mhz
+```
 
 ## Results
 
-STM32F103C8 (Cortex-M3), LLVM 23, `MinSizeRel` with LTO. At 8 MHz flash has
-no wait states. At 72 MHz it has two, so where code lands can move a time by
-up to about 150 cycles. Both runtimes allocate exceptions with picolibc's
-`malloc()`. The nearpoint column was measured with the nearpoint linker from
-[#85](https://github.com/libhal/libexcept/pull/85), which isn't merged.
+STM32F103C8 (Cortex-M3), LLVM 23, `MinSizeRel` with LTO.
 
-### Exceptions at 72 MHz
+- **Flash wait states:** none at 8 MHz. Two at 72 MHz, so where code lands can
+  move a time by up to about 150 cycles.
+- **Allocation:** both runtimes allocate exceptions with picolibc's `malloc()`.
+- **Nearpoint:** measured with the nearpoint linker from
+  [#85](https://github.com/libhal/libexcept/pull/85), which isn't merged.
+- **Success path:** the exception images all take the same time there, since
+  no runtime code runs, so those tables show one row per case.
 
-| Error path | Frames | libc++abi + libunwind | libexcept | libexcept + nearpoint |
-| --- | ---: | ---: | ---: | ---: |
-| throw | 1 | 32,018 | 3,159 (10.1×) | 2,695 (11.9×) |
-| throw | 3 | 41,351 | 4,511 (9.2×) | 3,840 (10.8×) |
-| throw | 5 | 50,687 | 5,866 (8.6×) | 4,986 (10.2×) |
-| throw | 10 | 73,031 | 8,724 (8.4×) | 7,318 (10.0×) |
-| throw | 25 | 138,736 | 16,593 (8.4×) | 13,599 (10.2×) |
-| throw | 50 | 247,799 | 29,470 (8.4×) | 23,932 (10.4×) |
-| throw, a destructor in every frame | 1 | 49,092 | 5,617 (8.7×) | 5,190 (9.5×) |
-| throw, a destructor in every frame | 3 | 82,717 | 7,752 (10.7×) | 7,131 (11.6×) |
-| throw, a destructor in every frame | 5 | 116,229 | 9,886 (11.8×) | 9,069 (12.8×) |
-| throw, a destructor in every frame | 10 | 199,111 | 14,800 (13.5×) | 13,455 (14.8×) |
-| throw, a destructor in every frame | 25 | 446,320 | 28,785 (15.5×) | 25,837 (17.3×) |
-| throw, a destructor in every frame | 50 | 857,741 | 51,946 (16.5×) | 46,403 (18.5×) |
-| throw, a try/catch in every frame | 1 | 40,608 | 6,994 (5.8×) | 6,677 (6.1×) |
-| throw, a try/catch in every frame | 3 | 78,976 | 9,760 (8.1×) | 9,244 (8.5×) |
-| throw, a try/catch in every frame | 5 | 117,345 | 12,554 (9.3×) | 11,810 (9.9×) |
-| throw, a try/catch in every frame | 10 | 211,859 | 19,071 (11.1×) | 17,761 (11.9×) |
-| throw, a try/catch in every frame | 25 | 494,644 | 37,792 (13.1×) | 34,984 (14.1×) |
-| throw, a try/catch in every frame | 50 | 965,473 | 68,849 (14.0×) | 63,304 (15.3×) |
+### Error path at 72 MHz
 
-### Exceptions at 8 MHz
+| Case | 1 frame | 3 frames | 5 frames | 10 frames | 25 frames | 50 frames |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| throw, libc++abi + libunwind | 31,959 | 40,517 | 49,022 | 70,477 | 134,677 | 241,677 |
+| throw, libexcept | 3,028 | 3,970 | 4,892 | 7,251 | 14,331 | 26,154 |
+| throw, libexcept + nearpoint | 2,610 | 3,398 | 4,189 | 6,163 | 12,088 | 22,003 |
+| throw + destructor, libc++abi + libunwind | 44,738 | 77,535 | 110,446 | 192,555 | 439,101 | 849,920 |
+| throw + destructor, libexcept | 3,542 | 5,238 | 7,005 | 11,307 | 24,369 | 46,011 |
+| throw + destructor, libexcept + nearpoint | 3,163 | 4,752 | 6,338 | 10,290 | 22,422 | 42,555 |
+| throw + try/catch, libc++abi + libunwind | 31,957 | 69,556 | 107,211 | 201,181 | 483,313 | 953,441 |
+| throw + try/catch, libexcept | 3,026 | 5,352 | 7,655 | 13,459 | 30,823 | 59,795 |
+| throw + try/catch, libexcept + nearpoint | 2,651 | 4,866 | 7,061 | 12,599 | 29,491 | 57,699 |
+| `expected<int, error_code>` | 43 | 134 | 225 | 458 | 1,150 | 2,303 |
+| `expected<int, error_code>` + destructor | 46 | 155 | 260 | 529 | 1,330 | 2,669 |
+| `expected<int, string>` | 54 | 156 | 257 | 512 | 1,272 | 2,542 |
+| `expected<int, string>` + destructor | 61 | 176 | 291 | 580 | 1,441 | 2,880 |
+| `expected<int, two_strings>` | 351 | 467 | 583 | 872 | 1,743 | 3,192 |
+| `expected<int, two_strings>` + destructor | 359 | 488 | 620 | 946 | 1,928 | 3,561 |
+| `optional<int>` | 42 | 132 | 222 | 448 | 1,122 | 2,248 |
+| `optional<int>` + destructor | 45 | 154 | 261 | 531 | 1,335 | 2,681 |
 
-| Error path | Frames | libc++abi + libunwind | libexcept | libexcept + nearpoint |
-| --- | ---: | ---: | ---: | ---: |
-| throw | 1 | 19,977 | 1,976 (10.1×) | 1,810 (11.0×) |
-| throw | 3 | 26,218 | 2,841 (9.2×) | 2,508 (10.5×) |
-| throw | 5 | 32,459 | 3,706 (8.8×) | 3,206 (10.1×) |
-| throw | 10 | 47,463 | 5,561 (8.5×) | 4,657 (10.2×) |
-| throw | 25 | 91,677 | 10,716 (8.6×) | 8,618 (10.6×) |
-| throw | 50 | 165,101 | 19,171 (8.6×) | 15,129 (10.9×) |
-| throw, a destructor in every frame | 1 | 30,539 | 3,425 (8.9×) | 3,249 (9.4×) |
-| throw, a destructor in every frame | 3 | 51,899 | 4,764 (10.9×) | 4,427 (11.7×) |
-| throw, a destructor in every frame | 5 | 73,191 | 6,103 (12.0×) | 5,603 (13.1×) |
-| throw, a destructor in every frame | 10 | 125,874 | 9,203 (13.7×) | 8,296 (15.2×) |
-| throw, a destructor in every frame | 25 | 283,055 | 18,057 (15.7×) | 15,965 (17.7×) |
-| throw, a destructor in every frame | 50 | 544,668 | 32,735 (16.6×) | 28,628 (19.0×) |
-| throw, a try/catch in every frame | 1 | 25,173 | 4,215 (6.0×) | 4,066 (6.2×) |
-| throw, a try/catch in every frame | 3 | 49,394 | 5,975 (8.3×) | 5,668 (8.7×) |
-| throw, a try/catch in every frame | 5 | 73,615 | 7,752 (9.5×) | 7,278 (10.1×) |
-| throw, a try/catch in every frame | 10 | 133,314 | 11,921 (11.2×) | 11,009 (12.1×) |
-| throw, a try/catch in every frame | 25 | 311,953 | 23,933 (13.0×) | 21,898 (14.2×) |
-| throw, a try/catch in every frame | 50 | 609,396 | 43,873 (13.9×) | 39,961 (15.2×) |
+### Error path at 8 MHz
 
-### Return values
+| Case | 1 frame | 3 frames | 5 frames | 10 frames | 25 frames | 50 frames |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| throw, libc++abi + libunwind | 19,953 | 25,727 | 31,467 | 45,936 | 89,241 | 161,416 |
+| throw, libexcept | 1,948 | 2,608 | 3,251 | 4,901 | 9,851 | 18,118 |
+| throw, libexcept + nearpoint | 1,781 | 2,283 | 2,785 | 4,032 | 7,805 | 14,096 |
+| throw + destructor, libc++abi + libunwind | 27,917 | 48,776 | 69,703 | 121,919 | 278,701 | 539,949 |
+| throw + destructor, libexcept | 2,269 | 3,403 | 4,588 | 7,466 | 16,217 | 30,707 |
+| throw + destructor, libexcept + nearpoint | 2,110 | 3,107 | 4,104 | 6,576 | 14,106 | 26,564 |
+| throw + try/catch, libc++abi + libunwind | 19,953 | 43,705 | 67,491 | 126,854 | 305,079 | 602,064 |
+| throw + try/catch, libexcept | 1,948 | 3,535 | 5,105 | 9,064 | 20,907 | 40,668 |
+| throw + try/catch, libexcept + nearpoint | 1,782 | 3,196 | 4,610 | 8,153 | 18,758 | 36,633 |
+| `expected<int, error_code>` | 34 | 115 | 196 | 398 | 1,006 | 2,018 |
+| `expected<int, error_code>` + destructor | 41 | 137 | 233 | 473 | 1,193 | 2,393 |
+| `expected<int, string>` | 43 | 133 | 223 | 448 | 1,123 | 2,248 |
+| `expected<int, string>` + destructor | 50 | 154 | 258 | 518 | 1,298 | 2,598 |
+| `expected<int, two_strings>` | 208 | 312 | 416 | 676 | 1,456 | 2,756 |
+| `expected<int, two_strings>` + destructor | 215 | 333 | 451 | 746 | 1,631 | 3,106 |
+| `optional<int>` | 33 | 111 | 189 | 384 | 969 | 1,944 |
+| `optional<int>` + destructor | 40 | 133 | 226 | 459 | 1,156 | 2,319 |
 
-These don't use the exception runtime, so every image measures the same.
+### Success path at 72 MHz
 
-| Error path | Frames | 72 MHz | 8 MHz |
-| --- | ---: | ---: | ---: |
-| `std::expected<int, error_code>` | 1 | 38 | 31 |
-| `std::expected<int, error_code>` | 3 | 129 | 112 |
-| `std::expected<int, error_code>` | 5 | 223 | 193 |
-| `std::expected<int, error_code>` | 10 | 451 | 395 |
-| `std::expected<int, error_code>` | 25 | 1,144 | 1,003 |
-| `std::expected<int, error_code>` | 50 | 2,298 | 2,015 |
-| `std::expected<int, std::string>` | 1 | 47 | 40 |
-| `std::expected<int, std::string>` | 3 | 152 | 130 |
-| `std::expected<int, std::string>` | 5 | 250 | 220 |
-| `std::expected<int, std::string>` | 10 | 504 | 445 |
-| `std::expected<int, std::string>` | 25 | 1,265 | 1,120 |
-| `std::expected<int, std::string>` | 50 | 2,536 | 2,245 |
-| `std::expected<int, two_strings>` | 1 | 346 | 207 |
-| `std::expected<int, two_strings>` | 3 | 459 | 311 |
-| `std::expected<int, two_strings>` | 5 | 581 | 415 |
-| `std::expected<int, two_strings>` | 10 | 870 | 675 |
-| `std::expected<int, two_strings>` | 25 | 1,748 | 1,455 |
-| `std::expected<int, two_strings>` | 50 | 3,208 | 2,755 |
-| `std::optional<int>` | 1 | 38 | 30 |
-| `std::optional<int>` | 3 | 126 | 108 |
-| `std::optional<int>` | 5 | 217 | 186 |
-| `std::optional<int>` | 10 | 442 | 381 |
-| `std::optional<int>` | 25 | 1,117 | 966 |
-| `std::optional<int>` | 50 | 2,242 | 1,941 |
+| Case | 1 frame | 3 frames | 5 frames | 10 frames | 25 frames | 50 frames |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| throw | 38 | 102 | 168 | 328 | 812 | 1,618 |
+| throw + destructor | 46 | 127 | 211 | 415 | 1,033 | 2,060 |
+| throw + try/catch | 38 | 109 | 180 | 358 | 890 | 1,778 |
+| `expected<int, error_code>` | 47 | 144 | 241 | 486 | 1,217 | 2,436 |
+| `expected<int, error_code>` + destructor | 48 | 162 | 272 | 554 | 1,392 | 2,794 |
+| `expected<int, string>` | 55 | 156 | 246 | 494 | 1,213 | 2,424 |
+| `expected<int, string>` + destructor | 62 | 182 | 289 | 578 | 1,424 | 2,848 |
+| `expected<int, two_strings>` | 64 | 165 | 268 | 522 | 1,288 | 2,562 |
+| `expected<int, two_strings>` + destructor | 71 | 189 | 306 | 597 | 1,469 | 2,927 |
+| `optional<int>` | 47 | 148 | 245 | 492 | 1,235 | 2,472 |
+| `optional<int>` + destructor | 48 | 169 | 284 | 578 | 1,458 | 2,928 |
 
-- **Each extra frame:** a throw costs 4,404 cycles at 72 MHz with libc++abi +
-  libunwind, 537 with libexcept and 433 with nearpoint. Returning
-  `std::expected<int, error_code>` costs 46.
-- **`two_strings`:** at 1 frame, it costs about 300 cycles more than one
-  string. Making the error zeroes its 24 bytes through picolibc's `bzero()`.
+### Success path at 8 MHz
+
+| Case | 1 frame | 3 frames | 5 frames | 10 frames | 25 frames | 50 frames |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| throw | 35 | 95 | 155 | 305 | 755 | 1,505 |
+| throw + destructor | 40 | 111 | 182 | 359 | 892 | 1,779 |
+| throw + try/catch | 35 | 95 | 155 | 305 | 755 | 1,505 |
+| `expected<int, error_code>` | 41 | 128 | 215 | 432 | 1,085 | 2,172 |
+| `expected<int, error_code>` + destructor | 43 | 145 | 247 | 502 | 1,267 | 2,542 |
+| `expected<int, string>` | 43 | 128 | 213 | 426 | 1,063 | 2,126 |
+| `expected<int, string>` + destructor | 50 | 150 | 250 | 500 | 1,250 | 2,500 |
+| `expected<int, two_strings>` | 52 | 138 | 224 | 439 | 1,084 | 2,159 |
+| `expected<int, two_strings>` + destructor | 59 | 158 | 257 | 505 | 1,247 | 2,485 |
+| `optional<int>` | 41 | 129 | 217 | 437 | 1,097 | 2,197 |
+| `optional<int>` + destructor | 43 | 147 | 251 | 512 | 1,291 | 2,592 |
+
+### Code size
+
+Flash for each chain of 50 frames: the code, plus the exception index entries
+that start inside the chain (8 bytes each) and the `.ARM.extab` data they
+point to. The runtimes don't change these sizes.
+
+| Chain | Code | Index | Extab | Total | Per frame |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| throw | 1,920 | 8 | 0 | 1,928 | 39 |
+| throw + destructor | 3,520 | 400 | 1,004 | 4,924 | 98 |
+| throw + try/catch | 3,586 | 400 | 1,568 | 5,554 | 111 |
+| `expected<int, error_code>` | 2,886 | 0 | 0 | 2,886 | 58 |
+| `expected<int, error_code>` + destructor | 3,586 | 0 | 0 | 3,586 | 72 |
+| `expected<int, string>` | 3,476 | 0 | 0 | 3,476 | 70 |
+| `expected<int, string>` + destructor | 4,176 | 0 | 0 | 4,176 | 84 |
+| `expected<int, two_strings>` | 4,172 | 0 | 0 | 4,172 | 83 |
+| `expected<int, two_strings>` + destructor | 4,872 | 0 | 0 | 4,872 | 97 |
+| `optional<int>` | 2,982 | 0 | 0 | 2,982 | 60 |
+| `optional<int>` + destructor | 3,682 | 0 | 0 | 3,682 | 74 |
+
+- **Index merging:** ld.lld merges neighboring identical index entries. The
+  plain `throw` frames share one entry, and the return value frames, built
+  without exceptions, share the entries of the code before them.
+- **Fixed cost:** the exception cases also need the runtime: 3,591 B for
+  libexcept and 9,161 B for libc++abi + libunwind in the libhal-arm-mcu blank
+  demo. The return value cases need no runtime.
+- **`two_strings`:** making the error zeroes its 24 bytes through picolibc's
+  `bzero()`, which costs about 300 cycles more than one string.
