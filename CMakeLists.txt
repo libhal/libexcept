@@ -135,6 +135,10 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR AND CMAKE_CROSSCOMPILING
   target_link_libraries(test_throw PRIVATE cortex_m_test_support)
   add_test(NAME test_throw COMMAND test_throw)
 
+  add_executable(test_nested tests/nested.test.cpp)
+  target_link_libraries(test_nested PRIVATE cortex_m_test_support)
+  add_test(NAME test_nested COMMAND test_nested)
+
   # A GCC build can link objects that Clang compiled, and Clang emits unwind
   # instructions that GCC doesn't. test_throw_clang_frames builds
   # tests/throw_frames.cpp with Clang and links it into the GCC build of the
