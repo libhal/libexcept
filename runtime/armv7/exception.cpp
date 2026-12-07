@@ -936,8 +936,11 @@ void unwind_frame(instructions_t const& p_instructions, cortex_m_cpu& p_cpu)
   };
 
   // The handler of each opcode. One byte per opcode, rather than the address of
-  // its code, keeps this table to 256 B.
-  static constexpr std::array<handler, 256> opcode_handler{
+  // its code, keeps this table to 256 B. Its section puts it in RAM, which
+  // reads without the flash's wait states. The startup code copies it there.
+  [[gnu::section(".data.except_opcode_handler")]] static constexpr std::array<
+    handler,
+    256> opcode_handler{
     handler::vsp_add,  // [0]
     handler::vsp_add,  // [1]
     handler::vsp_add,  // [2]
@@ -1295,8 +1298,10 @@ void unwind_frame(instructions_t const& p_instructions, cortex_m_cpu& p_cpu)
     handler::reserved_or_spare_thus_terminate,  // 11111'111 [255]
   };
 
-  // Where each handler's code starts, in the order of `handler`
-  static constexpr std::array handler_label{
+  // Where each handler's code starts, in the order of `handler`. In RAM, like
+  // opcode_handler.
+  [[gnu::section(
+    ".data.except_handler_label")]] static constexpr std::array handler_label{
     &&vsp_add,
     &&vsp_subtract,
     &&refuse_unwind_or_pop,
