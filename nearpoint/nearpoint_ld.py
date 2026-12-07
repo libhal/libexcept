@@ -43,13 +43,14 @@ where the launcher runs this script with --nearpoint-lld=<path to ld.lld>.
 libexcept_nearpoint() in LibexceptNearpoint.cmake sets this up.
 """
 
+import argparse
 import bisect
 import json
-import os
 import shlex
 import struct
 import subprocess
 import sys
+from pathlib import Path
 
 # Symbols that the runtime reads. See runtime/armv7/exception.cpp.
 DESCRIPTOR_SYMBOL = "_ZN6except12__except_abi2v121near_point_descriptorE"
@@ -71,35 +72,46 @@ def fail(p_message):
     sys.exit(1)
 
 
-def expand_response_files(p_args):
-    expanded = []
-    for arg in p_args:
-        if arg.startswith("@") and os.path.isfile(arg[1:]):
-            with open(arg[1:], encoding="utf-8") as file:
-                expanded.extend(shlex.split(file.read()))
-        else:
-            expanded.append(arg)
-    return expanded
+class LinkerArguments(argparse.ArgumentParser):
+    """Parses the linker's arguments. Response files (@file) hold arguments
+    split as a shell would, which is how Clang writes them."""
+
+    def convert_arg_line_to_args(self, arg_line):
+        return shlex.split(arg_line)
 
 
-def output_path(p_args):
-    for i, arg in enumerate(p_args):
-        if arg in ("-o", "--output") and i + 1 < len(p_args):
-            return p_args[i + 1]
-        if arg.startswith("--output="):
-            return arg.split("=", 1)[1]
-        if arg.startswith("-o") and len(arg) > 2:
-            return arg[2:]
-    fail("no -o in the linker arguments")
-    return ""
+def parse_arguments(p_arguments):
+    """Returns this script's options and the arguments for ld.lld.
+
+    Every argument that isn't a --nearpoint option goes to ld.lld unchanged.
+    Neither parser has -h, since ld.lld uses -h for the shared object name.
+    """
+    parser = LinkerArguments(prog="nearpoint", add_help=False,
+                             allow_abbrev=False, fromfile_prefix_chars="@")
+    parser.add_argument("--nearpoint-lld", type=Path, required=True,
+                        help="the ld.lld to run")
+    parser.add_argument("--nearpoint-block-size", type=lambda p: int(p, 0),
+                        default=512,
+                        help="bytes of code per table word, a power of two "
+                        "of 16 or more (default: 512)")
+    options, lld_arguments = parser.parse_known_args(p_arguments)
+    block_size = options.nearpoint_block_size
+    if block_size < 16 or block_size & (block_size - 1):
+        parser.error("--nearpoint-block-size must be a power of two, 16 or "
+                     "more")
+
+    output_parser = argparse.ArgumentParser(prog="nearpoint", add_help=False,
+                                            allow_abbrev=False)
+    output_parser.add_argument("-o", "--output", type=Path, required=True)
+    output, _ = output_parser.parse_known_args(lld_arguments)
+    return options, output.output, lld_arguments
 
 
 class Elf:
     """The parts of a 32-bit little-endian ELF image that nearpoint reads"""
 
     def __init__(self, p_path):
-        with open(p_path, "rb") as file:
-            self.data = bytearray(file.read())
+        self.data = bytearray(p_path.read_bytes())
         is_elf32_lsb = (self.data[:4] == b"\x7fELF" and self.data[4] == 1
                         and self.data[5] == 1)
         if not is_elf32_lsb:
@@ -331,34 +343,19 @@ def write_table_object(p_path, p_blocks):
     elf_header += struct.pack("<HHIIIIIHHHHHH", 1, 40, 1, 0, 0,
                               section_headers_offset, 0x0500_0000, 52, 0, 0,
                               40, 6, 5)
-    with open(p_path, "wb") as file:
-        file.write(elf_header + body + section_headers)
+    p_path.write_bytes(elf_header + body + section_headers)
 
 
 def main():
-    lld = None
-    block_size = 512
-    args = []
-    for arg in expand_response_files(sys.argv[1:]):
-        if arg.startswith("--nearpoint-lld="):
-            lld = arg.split("=", 1)[1]
-        elif arg.startswith("--nearpoint-block-size="):
-            block_size = int(arg.split("=", 1)[1], 0)
-        else:
-            args.append(arg)
-    if lld is None:
-        fail("--nearpoint-lld=<path to ld.lld> is required")
-    if block_size < 16 or block_size & (block_size - 1):
-        fail("--nearpoint-block-size must be a power of two, 16 or more")
+    options, output, lld_arguments = parse_arguments(sys.argv[1:])
+    block_size = options.nearpoint_block_size
     power = block_size.bit_length() - 1
 
-    output = output_path(args)
-    state_path = output + ".nearpoint.json"
-    order_path = output + ".nearpoint-order.txt"
-    object_path = output + ".nearpoint.o"
+    state_path = output.with_name(output.name + ".nearpoint.json")
+    order_path = output.with_name(output.name + ".nearpoint-order.txt")
+    object_path = output.with_name(output.name + ".nearpoint.o")
     try:
-        with open(state_path, encoding="utf-8") as file:
-            state = json.load(file)
+        state = json.loads(state_path.read_text(encoding="utf-8"))
         if state.get("block_size") != block_size:
             raise ValueError
     except (OSError, ValueError):
@@ -368,10 +365,11 @@ def main():
     # second can be off by the functions it adds or the table it grows, so
     # three links are always enough.
     for _ in range(3):
-        with open(order_path, "w", encoding="utf-8") as file:
-            file.writelines(name + "\n" for name in state["order"])
+        order_path.write_text("".join(name + "\n" for name in state["order"]),
+                              encoding="utf-8")
         write_table_object(object_path, state["blocks"])
-        result = subprocess.run([lld, *args, object_path,
+        result = subprocess.run([options.nearpoint_lld, *lld_arguments,
+                                 object_path,
                                  f"--symbol-ordering-file={order_path}",
                                  "--no-warn-symbol-ordering"], check=False)
         if result.returncode != 0:
@@ -384,8 +382,7 @@ def main():
         if order == state["order"] and blocks <= state["blocks"]:
             break
         state = {"block_size": block_size, "blocks": blocks, "order": order}
-        with open(state_path, "w", encoding="utf-8") as file:
-            json.dump(state, file, indent=0)
+        state_path.write_text(json.dumps(state, indent=0), encoding="utf-8")
     else:
         fail("the function order did not settle after three links")
 
@@ -394,10 +391,8 @@ def main():
     data = elf.file_offset(elf.symbol(DATA_SYMBOL))
     struct.pack_into(f"<{len(descriptor) + len(table)}I", elf.data, data,
                      *descriptor, *table)
-    with open(output, "wb") as file:
-        file.write(elf.data)
+    output.write_bytes(elf.data)
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())
