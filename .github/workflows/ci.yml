@@ -1,4 +1,4 @@
-# Copyright 2024 - 2025 Khalil Estell and the libhal contributors
+# Copyright 2024 - 2026 Khalil Estell and the libhal contributors
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -16,32 +16,49 @@ name: ✅ CI
 
 on:
   workflow_dispatch:
-  # pull_request:
-  # push:
-  #   branches:
-  #     - main
-  # schedule:
-  #   - cron: "0 12 * * 0"
+  pull_request:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  ci:
-    uses: libhal/ci/.github/workflows/library_check.yml@5.x.y
-    secrets: inherit
+  # Builds the runtime and its tests for each supported architecture, then
+  # runs the tests under QEMU. ctest runs them because qemu-system-arm is
+  # installed; see CMakeLists.txt.
+  qemu:
+    name: 🐉 LLVM QEMU ${{ matrix.arch }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: cortex-m3
+            platform: stm32f103c8
+    steps:
+      - uses: actions/checkout@v4
 
-  package_and_upload_all:
-    uses: libhal/ci/.github/workflows/package_and_upload_all.yml@5.x.y
-    secrets: inherit
+      - name: 📥 Install QEMU
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-arm
+          qemu-system-arm --version
 
-  demo_check_lpc4078:
-    uses: ./.github/workflows/demo_check.yml
-    with:
-      compiler_profile: hal/tc/arm-gcc-12.3
-      platform_profile: hal/mcu/lpc4078
-    secrets: inherit
+      - name: 📥 Install Conan 2.33.0
+        run: pipx install conan==2.33.0
 
-  demo_check_stm32f103c8:
-    uses: ./.github/workflows/demo_check.yml
-    with:
-      compiler_profile: hal/tc/arm-gcc-12.3
-      platform_profile: hal/mcu/stm32f103c8
-    secrets: inherit
+      - name: 📡 Install libhal conan config
+        run: conan config install https://github.com/libhal/conan-config2.git
+
+      - name: 📡 Set up libhal
+        run: conan hal setup
+
+      - name: 🧪 Build and run the tests for ${{ matrix.arch }}
+        run: >-
+          conan build .
+          -pr:a hal/tc/llvm-23 -pr:h hal/mcu/${{ matrix.platform }}
+          --build=missing
