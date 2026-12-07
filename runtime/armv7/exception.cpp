@@ -427,60 +427,6 @@ template<lsda_encoding encoding>
   return result;
 }
 
-[[gnu::always_inline]] inline std::uintptr_t read_encoded_data(
-  std::uint8_t const** p_data,
-  lsda_encoding p_encoding)
-{
-  std::uintptr_t result = 0;
-
-  if (p_encoding == lsda_encoding::omit) {
-    return 0;
-  }
-
-  auto const encoding_type = p_encoding & 0x0F;
-
-  switch (encoding_type) {
-    case lsda_encoding::absptr:
-      result = read_encoded_data<lsda_encoding::absptr>(p_data);
-      break;
-    case lsda_encoding::uleb128:
-      result = read_encoded_data<lsda_encoding::uleb128>(p_data);
-      break;
-    case lsda_encoding::udata2:
-      result = read_encoded_data<lsda_encoding::udata2>(p_data);
-      break;
-    case lsda_encoding::udata4:
-      result = read_encoded_data<lsda_encoding::udata4>(p_data);
-      break;
-    case lsda_encoding::sdata2:
-      result = read_encoded_data<lsda_encoding::sdata2>(p_data);
-      break;
-    case lsda_encoding::sdata4:
-      result = read_encoded_data<lsda_encoding::sdata4>(p_data);
-      break;
-    case lsda_encoding::sdata8:
-      result = read_encoded_data<lsda_encoding::sdata8>(p_data);
-      break;
-    case lsda_encoding::udata8:
-      result = read_encoded_data<lsda_encoding::udata8>(p_data);
-      break;
-    case lsda_encoding::sleb128:
-      result = read_encoded_data<lsda_encoding::sleb128>(p_data);
-      break;
-    default:
-      std::terminate();
-      break;
-  }
-
-  // Handle indirection GCC extension
-  if (static_cast<bool>(p_encoding & 0x80)) {
-    // NOLINTNEXTLINE(performance-no-int-to-ptr)
-    result = *reinterpret_cast<std::uintptr_t const*>(result);
-  }
-
-  return result;
-}
-
 /**
  * @brief Loads the captured registers and jumps to the landing pad in PC
  *
@@ -525,17 +471,6 @@ static_assert(offsetof(cortex_m_cpu, r4) == 16);
 static_assert((offsetof(cortex_m_cpu, sp) - offsetof(cortex_m_cpu, r4)) == 36);
 static_assert((offsetof(cortex_m_cpu, pc) - offsetof(cortex_m_cpu, r4)) == 44);
 
-inline void skip_dwarf_info(std::uint8_t const** p_lsda)
-{
-  auto const* lsda = *p_lsda;
-  auto const format = lsda_encoding{ *(lsda++) };
-  if (format != lsda_encoding::omit) {
-    // Ignore this because we don't need it for unwinding.
-    read_encoded_data(&lsda, format);
-  }
-  *p_lsda = lsda;
-}
-
 struct lsda_header_info
 {
   std::uint8_t const* call_site_end = nullptr;
@@ -549,11 +484,15 @@ struct lsda_header_info
 inline lsda_header_info parse_header(std::uint8_t const** p_lsda)
 {
   lsda_header_info info{};
+  auto const* lsda = *p_lsda;
 
-  skip_dwarf_info(p_lsda);
+  // Landing pads are offsets from LPStart when it is given, and from the start
+  // of the function when it is omitted. GCC and Clang always omit it.
+  if (lsda_encoding{ *(lsda++) } != lsda_encoding::omit) {
+    std::terminate();
+  }
 
   // Capture type table end. Will be before call_site_end if it did not exist
-  auto const* lsda = *p_lsda;
   info.type_table_encoding = lsda_encoding{ *(lsda++) };
   if (info.type_table_encoding != lsda_encoding::omit) {
     auto const offset = read_uleb128(&lsda);
