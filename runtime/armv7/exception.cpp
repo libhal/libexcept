@@ -242,7 +242,7 @@ std::uintptr_t near_point_guess_index(std::uintptr_t p_program_counter)
     result |= (uleb128 & 0x7F) << shift_amount;
     (*p_ptr)++;
 
-    if ((uleb128 == 0x80) == 0x00) {
+    if ((uleb128 & 0x80) == 0x00) {
       break;
     }
 
