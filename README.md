@@ -82,10 +82,10 @@ when nothing fails.
   against 554), and each call that fails takes 11,844 more. So exceptions take
   less time in total when fewer than about 1 call in 85 fails. With nearpoint
   it's 135 fewer and 9,941 more: 1 call in 75.
-- **Clock speed:** at 72 MHz each STM32F103 flash read takes two extra cycles
-  (wait states). The throw reads the unwind tables from flash, so it slows down more
-  than the `std::expected` checks do. At 8 MHz, with no waiting, the
-  break-even is about 1 call in 52, or 1 in 44 with nearpoint.
+- **Clock speed:** at 72 MHz each STM32F103 flash read takes two extra
+  cycles (wait states). The throw reads the unwind tables from flash, so it
+  slows down more than the `std::expected` checks do. At 8 MHz, with no
+  waiting, the break-even is about 1 call in 52, or 1 in 44 with nearpoint.
 - **Index size:** the benchmark's exception index has 443–525 entries, closer
   to a real application's. libexcept's lookup searches it, so a bigger index costs
   more per frame. Nearpoint's lookup doesn't search, so its time doesn't
