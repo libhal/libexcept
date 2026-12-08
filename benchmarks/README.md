@@ -95,7 +95,7 @@ STM32F103C8 (Cortex-M3), LLVM 23, `MinSizeRel` with LTO.
   took 98 fewer cycles with libexcept at 72 MHz and 34 fewer at 8 MHz.
   Nearpoint's lookup doesn't search, and its times didn't change.
 
-### Error path at 72 MHz
+### Error path at 72 MHz (cycles)
 
 | Case | 1 frame | 3 frames | 5 frames | 10 frames | 25 frames | 50 frames |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -120,7 +120,7 @@ STM32F103C8 (Cortex-M3), LLVM 23, `MinSizeRel` with LTO.
 | `optional<int>` | 42 | 132 | 222 | 448 | 1,122 | 2,248 |
 | `optional<int>` + destructor | 45 | 154 | 261 | 531 | 1,335 | 2,681 |
 
-### Error path at 8 MHz
+### Error path at 8 MHz (cycles)
 
 | Case | 1 frame | 3 frames | 5 frames | 10 frames | 25 frames | 50 frames |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -145,7 +145,7 @@ STM32F103C8 (Cortex-M3), LLVM 23, `MinSizeRel` with LTO.
 | `optional<int>` | 33 | 111 | 189 | 384 | 969 | 1,944 |
 | `optional<int>` + destructor | 40 | 133 | 226 | 459 | 1,156 | 2,319 |
 
-### Success path at 72 MHz
+### Success path at 72 MHz (cycles)
 
 | Case | 1 frame | 3 frames | 5 frames | 10 frames | 25 frames | 50 frames |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -162,7 +162,7 @@ STM32F103C8 (Cortex-M3), LLVM 23, `MinSizeRel` with LTO.
 | `optional<int>` | 47 | 148 | 245 | 492 | 1,235 | 2,472 |
 | `optional<int>` + destructor | 48 | 169 | 284 | 578 | 1,458 | 2,928 |
 
-### Success path at 8 MHz
+### Success path at 8 MHz (cycles)
 
 | Case | 1 frame | 3 frames | 5 frames | 10 frames | 25 frames | 50 frames |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -179,7 +179,7 @@ STM32F103C8 (Cortex-M3), LLVM 23, `MinSizeRel` with LTO.
 | `optional<int>` | 41 | 129 | 217 | 437 | 1,097 | 2,197 |
 | `optional<int>` + destructor | 43 | 147 | 251 | 512 | 1,291 | 2,592 |
 
-### Code size
+### Code size (bytes)
 
 Flash for each chain of 50 frames: the code, plus the exception index entries
 that start inside the chain (8 bytes each) and the `.ARM.extab` data they
