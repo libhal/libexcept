@@ -9,9 +9,12 @@ Modern C++ exception handling runtime built for performance and determinism. Fea
 
 **Exceptions can beat `std::expected` on total time.** A call that succeeds
 costs nothing extra with exceptions, while every `std::expected` frame checks
-its result. With a destructor in every frame, 10 frames deep at 72 MHz,
-libexcept takes less total time than `std::expected` unless more than about
-1 call in 85 fails, or 1 in 75 with nearpoint. See
+its result. On an STM32F103 (Cortex-M3) at 72 MHz, with a destructor in every
+frame and 10 frames deep, libexcept takes less total time than
+`std::expected` unless more than about 1 call in 85 fails, or 1 in 75 with
+nearpoint. At 8 MHz the flash has no wait states, which speeds up the throw
+more than the checks, so the limit rises to 1 call in 52, or 1 in 44 with
+nearpoint. See
 [Compared with return values](#compared-with-return-values).
 
 Measured on an STM32F103 (Cortex-M3) with LLVM 23, `MinSizeRel` and LTO, in
