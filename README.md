@@ -9,12 +9,10 @@ Modern C++ exception handling runtime built for performance and determinism. Fea
 
 **Exceptions can beat `std::expected` on total time.** A call that succeeds
 costs nothing extra with exceptions, while every `std::expected` frame checks
-its result. On an STM32F103 (Cortex-M3) at 72 MHz, with a destructor in every
-frame and 10 frames deep, libexcept takes less total time than
-`std::expected` unless more than about 1 call in 85 fails, or 1 in 75 with
-nearpoint. At 8 MHz the flash has no wait states, which speeds up the throw
-more than the checks, so exceptions stay ahead with even more failures: up to
-about 1 call in 52, or 1 in 44 with nearpoint. See
+its result. In our tests on an STM32F103 (Cortex-M3), with a destructor in
+every frame and 10 frames deep, libexcept took less total time than
+`std::expected` as long as fewer than about 1 call in 50 to 85 failed. Where
+in that range depends on the clock speed. See
 [Compared with return values](#compared-with-return-values).
 
 Measured on an STM32F103 (Cortex-M3) with LLVM 23, `MinSizeRel` and LTO, in
@@ -84,6 +82,10 @@ when nothing fails.
   against 554), and each call that fails takes 11,844 more. So exceptions take
   less time in total when fewer than about 1 call in 85 fails. With nearpoint
   it's 135 fewer and 9,941 more: 1 call in 75.
+- **Clock speed:** at 72 MHz each STM32F103 flash read takes two extra cycles
+  (wait states). The throw reads the unwind tables from flash, so it slows down more
+  than the `std::expected` checks do. At 8 MHz, with no waiting, the
+  break-even is about 1 call in 52, or 1 in 44 with nearpoint.
 - **Index size:** the benchmark's exception index has 443–525 entries, closer
   to a real application's. libexcept's lookup searches it, so a bigger index costs
   more per frame. Nearpoint's lookup doesn't search, so its time doesn't
