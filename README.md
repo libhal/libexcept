@@ -13,8 +13,8 @@ its result. On an STM32F103 (Cortex-M3) at 72 MHz, with a destructor in every
 frame and 10 frames deep, libexcept takes less total time than
 `std::expected` unless more than about 1 call in 85 fails, or 1 in 75 with
 nearpoint. At 8 MHz the flash has no wait states, which speeds up the throw
-more than the checks, so the limit rises to 1 call in 52, or 1 in 44 with
-nearpoint. See
+more than the checks, so exceptions stay ahead with even more failures: up to
+about 1 call in 52, or 1 in 44 with nearpoint. See
 [Compared with return values](#compared-with-return-values).
 
 Measured on an STM32F103 (Cortex-M3) with LLVM 23, `MinSizeRel` and LTO, in
