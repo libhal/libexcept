@@ -120,11 +120,21 @@ The benchmark's success tables show the libexcept image. The other exception
 images run the same code on the success path; nearpoint's times are from its
 own image.
 
-| Runtime | 72 MHz | 8 MHz |
-| --- | --- | --- |
-| libc++abi + libunwind | (194,405 − 529) ÷ (554 − 413) = 193,876 ÷ 141 = 1,375, so 1 call in 1,376 | (123,041 − 473) ÷ (502 − 359) = 122,568 ÷ 143 = 857, so 1 call in 858 |
-| libexcept | (12,373 − 529) ÷ (554 − 413) = 11,844 ÷ 141 = 84, so 1 call in 85 | (7,772 − 473) ÷ (502 − 359) = 7,299 ÷ 143 = 51, so 1 call in 52 |
-| libexcept + nearpoint | (10,470 − 529) ÷ (554 − 419) = 9,941 ÷ 135 = 73.6, so about 1 call in 75 | (6,623 − 473) ÷ (502 − 360) = 6,150 ÷ 142 = 43.3, so about 1 call in 44 |
+Each break-even comes from two subtractions and one division:
+
+- **Extra per failure** = exception error − `std::expected` error
+- **Saved per success** = `std::expected` success − exception success
+- **Ratio** = extra per failure ÷ saved per success: how many successes it
+  takes to pay for one failure. The break-even is one call in ratio + 1.
+
+| Runtime | Clock | Extra per failure | Saved per success | Ratio | Break-even |
+| --- | --- | ---: | ---: | ---: | ---: |
+| libc++abi + libunwind | 72 MHz | 194,405 − 529 = 193,876 | 554 − 413 = 141 | 1,375 | 1 call in 1,376 |
+| libc++abi + libunwind | 8 MHz | 123,041 − 473 = 122,568 | 502 − 359 = 143 | 857 | 1 call in 858 |
+| libexcept | 72 MHz | 12,373 − 529 = 11,844 | 554 − 413 = 141 | 84 | 1 call in 85 |
+| libexcept | 8 MHz | 7,772 − 473 = 7,299 | 502 − 359 = 143 | 51 | 1 call in 52 |
+| libexcept + nearpoint | 72 MHz | 10,470 − 529 = 9,941 | 554 − 419 = 135 | 73.6 | about 1 call in 75 |
+| libexcept + nearpoint | 8 MHz | 6,623 − 473 = 6,150 | 502 − 360 = 142 | 43.3 | about 1 call in 44 |
 
 For example, with libexcept at 72 MHz: if 1 call in 100 fails, the 99 calls
 that succeed save 99 × 141 = 13,959 cycles, more than the 11,844 the one
