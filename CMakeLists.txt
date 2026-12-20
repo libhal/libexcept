@@ -119,9 +119,13 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR AND CMAKE_CROSSCOMPILING
     PUBLIC libexcept::libexcept
     INTERFACE $<TARGET_OBJECTS:libexcept>
   )
-  # -L lets the linker script find sections.ld, which it includes
+  # -L lets the linker script find sections.ld, which it includes.
+  # libsemihost is picolibc's semihosting library: it gives the C library
+  # its stdout, stderr and _exit, whatever the toolchain's use_semihosting
+  # option is.
   target_link_options(cortex_m_test_support INTERFACE
     -nostartfiles
+    -lsemihost
     -L${CMAKE_CURRENT_SOURCE_DIR}/tests/cortex_m
     -T${LIBEXCEPT_TEST_LINKER_SCRIPT}
     ${LIBEXCEPT_LINK_FLAGS}

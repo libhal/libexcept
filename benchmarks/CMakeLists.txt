@@ -24,8 +24,11 @@ target_compile_features(benchmark_startup PUBLIC cxx_std_23)
 target_compile_options(benchmark_startup PUBLIC
   -g -Werror -Wall -Wextra -Wshadow -fexceptions -fno-rtti
 )
+# libsemihost gives the C library its stdout, stderr and _exit, whatever
+# the toolchain's use_semihosting option is.
 target_link_options(benchmark_startup INTERFACE
   -nostartfiles
+  -lsemihost
   -L${PROJECT_SOURCE_DIR}/tests/cortex_m
   -T${benchmark_linker_script}
 )
