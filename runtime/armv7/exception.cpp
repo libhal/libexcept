@@ -122,16 +122,16 @@ struct index_less_than
   {
     return left.function() < right.function();
   }
-  bool operator()(index_entry_t const& left, std::uint32_t right)
+  bool operator()(index_entry_t const& left, std::uintptr_t right)
   {
     // De Morgan's laws to flip the < sign. Otherwise I have to cast.
     return right >= left.function();
   }
-  bool operator()(std::uint32_t left, index_entry_t const& right)
+  bool operator()(std::uintptr_t left, index_entry_t const& right)
   {
     return left < right.function();
   }
-  bool operator()(std::uint32_t left, std::uint32_t right)
+  bool operator()(std::uintptr_t left, std::uintptr_t right)
   {
     return left < right;
   }
@@ -161,7 +161,8 @@ struct nearpoint_descriptor
 // NOLINTEND(readability-identifier-naming)
 // NOLINTEND(bugprone-reserved-identifier)
 
-index_entry_t const& get_index_entry_near_point(std::uint32_t p_program_counter)
+index_entry_t const& get_index_entry_near_point(
+  std::uintptr_t p_program_counter)
 {
   auto const index_table = get_arm_exception_index();
 
@@ -197,7 +198,7 @@ index_entry_t const& get_index_entry_near_point(std::uint32_t p_program_counter)
   return *guess;
 }
 
-index_entry_t const& get_index_entry(std::uint32_t p_program_counter)
+index_entry_t const& get_index_entry(std::uintptr_t p_program_counter)
 {
   auto const index_table = get_arm_exception_index();
   auto const& index =
@@ -1488,14 +1489,48 @@ enum class rtti_type : std::uint8_t
   anything_else,
 };
 
+// The layouts of the C++ runtime's type_info classes, from the Itanium C++ ABI:
+// https://itanium-cxx-abi.github.io/cxx-abi/abi.html#rtti-layout
+
+/// The members of std::type_info, which every type_info class starts with
+struct type_info_layout
+{
+  void const* vtable;
+  char const* name;
+};
+
+/// __cxxabiv1::__si_class_type_info: a class with one public, non-virtual
+/// base at offset 0
+struct si_class_type_info_layout
+{
+  type_info_layout type_info;
+  void const* base_type;
+};
+
+/// __cxxabiv1::__vmi_class_type_info: a class with any other set of bases.
+/// `base_count` entries of `base_class_info_layout` follow it.
+struct vmi_class_type_info_layout
+{
+  type_info_layout type_info;
+  unsigned int flags;
+  unsigned int base_count;
+};
+
+/// __cxxabiv1::__base_class_type_info: one base of a vmi class
+struct base_class_info_layout
+{
+  void const* base_type;
+  /// The base's offset in bits 8 and up, flags in bits 0 to 7
+  long offset_flags;
+};
+
 rtti_type get_rtti_type(void const* p_type_info)
 {
-  auto const* word_pointer =
-    reinterpret_cast<std::uint32_t const*>(p_type_info);
-  auto const vtable_method_location = word_pointer[0];
-  auto const vtable_start = vtable_method_location - 8;
-  // NOLINTNEXTLINE(performance-no-int-to-ptr)
-  auto const* vtable_address = reinterpret_cast<void const*>(vtable_start);
+  auto const* info = static_cast<type_info_layout const*>(p_type_info);
+  // A vtable pointer points past the vtable's first two entries: the offset to
+  // the top of the object, and the object's type_info.
+  void const* const vtable_address =
+    static_cast<std::uintptr_t const*>(info->vtable) - 2;
 
   if (vtable_address == &_ZTVN10__cxxabiv117__class_type_infoE) {
     return rtti_type::class_type;
@@ -1510,15 +1545,8 @@ rtti_type get_rtti_type(void const* p_type_info)
 
 std::type_info const* extract_si_parent_info(void const* p_info)
 {
-  [[maybe_unused]] constexpr std::size_t vtable_entry = 0;
-  [[maybe_unused]] constexpr std::size_t name = 1;
-  [[maybe_unused]] constexpr std::size_t parent_info_address = 2;
-
-  auto const* word_pointer = reinterpret_cast<std::uint32_t const*>(p_info);
-  auto const address = word_pointer[parent_info_address];
-
-  // NOLINTNEXTLINE(performance-no-int-to-ptr)
-  return reinterpret_cast<std::type_info const*>(address);
+  auto const* info = static_cast<si_class_type_info_layout const*>(p_info);
+  return static_cast<std::type_info const*>(info->base_type);
 }
 
 template<std::size_t map_length>
@@ -1526,31 +1554,21 @@ void push_vmi_info(exception_ptr p_thrown_exception,
                    base_class_type_info& p_info,
                    flattened_hierarchy<map_length>& p_map)
 {
-  [[maybe_unused]] constexpr std::size_t vtable_entry = 0;
-  [[maybe_unused]] constexpr std::size_t name = 1;
-  [[maybe_unused]] constexpr std::size_t flags = 2;
-  [[maybe_unused]] constexpr std::size_t vla_length = 3;
-  [[maybe_unused]] constexpr std::size_t vla_start = 4;
-
-  auto const* word_pointer =
-    reinterpret_cast<std::uint32_t const*>(p_info.type_info);
-  auto const length = static_cast<std::size_t>(word_pointer[vla_length]);
-  for (std::size_t i = vla_start; i < (vla_start + (length * 2)); i += 2) {
+  auto const* info =
+    static_cast<vmi_class_type_info_layout const*>(p_info.type_info);
+  auto const* first_base =
+    reinterpret_cast<base_class_info_layout const*>(info + 1);
+  for (auto const& base : std::span(first_base, info->base_count)) {
     base_class_type_info parent_info{};
-    auto const parent_address = word_pointer[i];
-    // Shift by 8 to remove the first byte which is just flags
-    auto const offset_flags = static_cast<std::int32_t>(word_pointer[i + 1]);
 
     constexpr auto public_mask = 0x2;
-    bool const public_parent = offset_flags & public_mask;
-
-    if (not public_parent) {
+    if ((base.offset_flags & public_mask) == 0) {
       continue;
     }
 
-    auto const offset = offset_flags >> 8;
-    // NOLINTNEXTLINE(performance-no-int-to-ptr)
-    parent_info.type_info = reinterpret_cast<void*>(parent_address);
+    // Shift by 8 to remove the first byte which is just flags
+    auto const offset = base.offset_flags >> 8;
+    parent_info.type_info = base.base_type;
     if (offset >= 0) {
       // Shift the lower 8-bits of flag information
       parent_info.offset = p_info.offset + offset;

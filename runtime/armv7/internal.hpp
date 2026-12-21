@@ -55,7 +55,6 @@ constexpr auto bit_extract(std::unsigned_integral auto p_value)
 using exception_ptr = void*;
 using destructor_t = void(void*);
 
-// TODO(#6): use uintptr and intptr instead of exact word length types.
 struct register_t
 {
   std::uintptr_t data;
@@ -75,7 +74,7 @@ struct register_t
   {
   }
 
-  operator std::uint32_t() const
+  operator std::uintptr_t() const
   {
     return data;
   }
@@ -103,8 +102,7 @@ constexpr std::uintptr_t to_absolute_address(void const* p_object)
   // Arithmetic shift to the right to sign extend.
   offset >>= 1;
 
-  auto const final_address = object_address + offset;
-  return static_cast<std::uint32_t>(final_address);
+  return object_address + offset;
 }
 
 constexpr std::uint32_t* to_absolute_address_ptr(void const* p_object)
