@@ -108,15 +108,32 @@ void fault_handler()
   semihost(sys_write0, "fault\n");
   exit_with(-1);
 }
+}  // namespace
 
+// A test that needs an interrupt defines its own PendSV handler and sets
+// PendSV pending. In any other program, PendSV is a fault.
+extern "C" [[gnu::weak]] void pend_sv_handler()
+{
+  fault_handler();
+}
+
+namespace {
 [[gnu::section(".vectors"), gnu::used]] void const* const vector_table[] = {
   __stack_top,
   reinterpret_cast<void const*>(reset_handler),
-  reinterpret_cast<void const*>(fault_handler),  // NMI
-  reinterpret_cast<void const*>(fault_handler),  // HardFault
-  reinterpret_cast<void const*>(fault_handler),  // MemManage
-  reinterpret_cast<void const*>(fault_handler),  // BusFault
-  reinterpret_cast<void const*>(fault_handler),  // UsageFault
+  reinterpret_cast<void const*>(fault_handler),    // NMI
+  reinterpret_cast<void const*>(fault_handler),    // HardFault
+  reinterpret_cast<void const*>(fault_handler),    // MemManage
+  reinterpret_cast<void const*>(fault_handler),    // BusFault
+  reinterpret_cast<void const*>(fault_handler),    // UsageFault
+  nullptr,                                         // Reserved
+  nullptr,                                         // Reserved
+  nullptr,                                         // Reserved
+  nullptr,                                         // Reserved
+  reinterpret_cast<void const*>(fault_handler),    // SVCall
+  reinterpret_cast<void const*>(fault_handler),    // DebugMonitor
+  nullptr,                                         // Reserved
+  reinterpret_cast<void const*>(pend_sv_handler),  // PendSV
 };
 }  // namespace
 
@@ -128,6 +145,16 @@ void fault_handler()
 void test_print(char const* p_text)
 {
   semihost(sys_write0, p_text);
+}
+
+/**
+ * @brief End the program, with an exit code for the host
+ *
+ * @param p_code - the program's exit code, 0 for success
+ */
+[[noreturn]] void test_exit(int p_code)
+{
+  exit_with(p_code);
 }
 
 // NOLINTBEGIN(bugprone-reserved-identifier)
