@@ -1371,7 +1371,7 @@ void raise_exception(exception_control_block& p_exception_object)
         // continue into the code the interrupt stopped, so terminate.
         constexpr std::uintptr_t exception_return_mask = 0xF000'0000;
         if ((p_exception_object.cpu.pc & exception_return_mask) ==
-            exception_return_mask) {
+            exception_return_mask) [[unlikely]] {
           std::terminate();
         }
         auto const& index_entry = index_entry_for(p_exception_object.cpu);
