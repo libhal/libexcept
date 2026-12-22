@@ -163,6 +163,10 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR AND CMAKE_CROSSCOMPILING
   target_link_libraries(test_cleanup PRIVATE cortex_m_test_support)
   add_test(NAME test_cleanup COMMAND test_cleanup)
 
+  add_executable(test_interrupt tests/interrupt.test.cpp)
+  target_link_libraries(test_interrupt PRIVATE cortex_m_test_support)
+  add_test(NAME test_interrupt COMMAND test_interrupt)
+
   # The runtime finds index entries with the nearpoint table in these
   # programs. 64-byte blocks spread even these small programs over many
   # blocks. test_nearpoint checks that the table is in use, and the others
@@ -177,7 +181,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR AND CMAKE_CROSSCOMPILING
     add_test(NAME test_nearpoint COMMAND test_nearpoint)
 
     foreach(test test_throw test_nested test_catch_type test_large_lsda
-                 test_cleanup)
+                 test_cleanup test_interrupt)
       get_target_property(sources ${test} SOURCES)
       add_executable(${test}_nearpoint ${sources})
       target_link_libraries(${test}_nearpoint PRIVATE cortex_m_test_support)

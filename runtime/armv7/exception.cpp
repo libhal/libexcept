@@ -1364,6 +1364,16 @@ void raise_exception(exception_control_block& p_exception_object)
         std::terminate();
       }
       case runtime_state::get_next_frame: {
+        // An interrupt handler's return address is an EXC_RETURN value, which
+        // has 0xF in bits [31:28] (ARMv7-M Architecture Reference Manual,
+        // DDI 0403, B1.5.8). No code runs at those addresses, so a pc there
+        // means the exception escaped an interrupt handler. Unwinding can't
+        // continue into the code the interrupt stopped, so terminate.
+        constexpr std::uintptr_t exception_return_mask = 0xF000'0000;
+        if ((p_exception_object.cpu.pc & exception_return_mask) ==
+            exception_return_mask) [[unlikely]] {
+          std::terminate();
+        }
         auto const& index_entry = index_entry_for(p_exception_object.cpu);
 
         p_exception_object.cache.entry_ptr = &index_entry;
