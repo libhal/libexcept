@@ -72,3 +72,17 @@ jobs:
               -pr:a hal/tc/llvm-23 -pr:h hal/mcu/${{ matrix.platform }} \
               -s:h build_type=$build_type --build=missing
           done
+
+  # Single status check for branch protection. Passes when every needed job
+  # succeeded.
+  ci_status:
+    name: ✅ CI Status
+    if: always()
+    needs: [qemu]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check job results
+        if: >-
+          contains(needs.*.result, 'failure') ||
+          contains(needs.*.result, 'cancelled')
+        run: exit 1
