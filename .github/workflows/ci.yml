@@ -62,3 +62,13 @@ jobs:
           conan build .
           -pr:a hal/tc/llvm-23 -pr:h hal/mcu/${{ matrix.platform }}
           --build=missing
+
+      # A release builds from the packaged files rather than the checkout, so
+      # only this finds a file that's missing from the package.
+      - name: 📦 Create the packages the way a release does
+        run: |
+          for build_type in Debug MinSizeRel Release; do
+            conan create . --version=latest \
+              -pr:a hal/tc/llvm-23 -pr:h hal/mcu/${{ matrix.platform }} \
+              -s:h build_type=$build_type --build=missing
+          done

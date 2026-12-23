@@ -237,5 +237,10 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR AND CMAKE_CROSSCOMPILING
   get_property(LIBEXCEPT_CORTEX_M_TESTS DIRECTORY PROPERTY TESTS)
   set_tests_properties(${LIBEXCEPT_CORTEX_M_TESTS} PROPERTIES TIMEOUT 30)
 
-  add_subdirectory(benchmarks)
+  # The benchmarks aren't part of the Conan package, so they're only built from a
+  # checkout. Their images are sized for an STM32F103C8's 64 KB of flash, which
+  # some Debug and Release builds don't fit in.
+  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/CMakeLists.txt)
+    add_subdirectory(benchmarks)
+  endif()
 endif()
