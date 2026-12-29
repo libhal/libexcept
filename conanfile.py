@@ -31,7 +31,7 @@ class except_conan(ConanFile):
     topics = ("exceptions", "error", "terminate", "unexpected")
     settings = "compiler", "build_type", "os", "arch"
     generators = "CMakeDeps", "VirtualBuildEnv"
-    exports_sources = ("include/*", "tests/*", "LICENSE",
+    exports_sources = ("include/*", "tests/*", "LICENSE", "NOTICE",
                        "CMakeLists.txt", "runtime/*", "nearpoint/*",
                        "linker_scripts/*")
 
@@ -127,6 +127,10 @@ class except_conan(ConanFile):
     def package(self):
         copy(self,
              "LICENSE",
+             dst=Path(self.package_folder) / "licenses",
+             src=self.source_folder)
+        copy(self,
+             "NOTICE",
              dst=Path(self.package_folder) / "licenses",
              src=self.source_folder)
         copy(self,
